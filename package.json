@@ -1,0 +1,58 @@
+{
+  "name": "centro-operaciones",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Centro de operaciones comercial para pequenos negocios",
+  "scripts": {
+    "dev": "next dev -p 3100",
+    "prebuild": "prisma generate",
+    "build": "next build",
+    "start": "next start -p 3100",
+    "start:production": "node scripts/start-production.mjs",
+    "worker": "node scripts/run-tsx.cjs --env-file=.env scripts/job-worker.ts",
+    "worker:drain": "node scripts/run-tsx.cjs --env-file=.env scripts/drain-jobs.ts",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit --incremental false",
+    "test": "node scripts/run-tsx.cjs --test tests/**/*.test.ts",
+    "test:smoke": "node --env-file=.env scripts/smoke-production.mjs",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:backup": "node scripts/backup-mysql.mjs",
+    "db:seed": "node scripts/run-tsx.cjs --env-file=.env prisma/seed.ts",
+    "db:studio": "prisma studio",
+    "db:mysql:setup": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup-mysql-local.ps1",
+    "db:migrate:sqlite-to-mysql": "node scripts/run-tsx.cjs --env-file=.env scripts/migrate-sqlite-to-mysql.ts",
+    "postinstall": "prisma generate"
+  },
+  "dependencies": {
+    "@fontsource/noto-sans": "^5.3.0",
+    "@prisma/client": "6.19.2",
+    "bcryptjs": "3.0.3",
+    "jose": "6.1.0",
+    "lucide-react": "0.544.0",
+    "next": "15.5.25",
+    "pdfkit": "^0.20.2",
+    "react": "19.1.1",
+    "react-dom": "19.1.1",
+    "recharts": "3.1.2",
+    "sharp": "^0.35.4",
+    "zod": "4.0.17"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "24.3.0",
+    "@types/pdfkit": "^0.17.6",
+    "@types/react": "19.1.12",
+    "@types/react-dom": "19.1.9",
+    "better-sqlite3": "^13.0.3",
+    "eslint": "9.39.5",
+    "eslint-config-next": "15.5.19",
+    "prisma": "6.19.2",
+    "tsx": "4.20.6",
+    "typescript": "5.9.2"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  }
+}

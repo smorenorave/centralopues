@@ -1,0 +1,5 @@
+ALTER TABLE `BackgroundJob`
+  ADD COLUMN `resultJson` LONGTEXT NULL,
+  ADD COLUMN `resultPath` VARCHAR(191) NULL,
+  ADD COLUMN `resultMime` VARCHAR(100) NULL,
+  ADD COLUMN `resultFilename` VARCHAR(191) NULL;

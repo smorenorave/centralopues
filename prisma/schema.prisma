@@ -1,0 +1,787 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma-client"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Business {
+  id               String    @id @default(cuid())
+  name             String
+  slug             String?   @unique
+  phone            String?
+  address          String?   @db.VarChar(200)
+  taxId            String?
+  currency         String    @default("COP")
+  timezone         String    @default("America/Bogota")
+  logoPath         String?
+  active           Boolean   @default(true)
+  status           String    @default("ACTIVE")
+  supportNotes     String?   @db.Text
+  suspendedAt      DateTime?
+  suspensionReason String?   @db.Text
+  deletedAt        DateTime?
+  deletedByAdminId String?
+  deletionType     String?
+  nextSku          Int       @default(1)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  users                 User[]
+  products              Product[]
+  productVariants       ProductVariant[]
+  customers             Customer[]
+  suppliers             Supplier[]
+  sales                 Sale[]
+  saleItems             SaleItem[]
+  saleInputConsumptions SaleInputConsumption[]
+  inventoryMovements    InventoryMovement[]
+  supplierProducts      SupplierProduct[]
+  productInputs         ProductInput[]
+  productVariantInputs  ProductVariantInput[]
+  expenses              Expense[]
+  auditLogs             AuditLog[]
+  subscription          Subscription?
+  platformAuditLogs     PlatformAdminAuditLog[]
+  supportSessions       SupportSession[]
+  systemEvents          SystemEvent[]
+  promotions            Promotion[]
+  promotionProducts     PromotionProduct[]
+  promotionVariants     PromotionVariant[]
+  combos                Combo[]
+  comboItems            ComboItem[]
+  saleComboComponents   SaleComboComponent[]
+  passwordResetRequests PasswordResetRequest[]
+  backgroundJobs       BackgroundJob[]
+  dataImports          DataImport[]
+  landingPage          LandingPage?
+
+  @@index([status, deletedAt, createdAt])
+}
+
+model Plan {
+  id           String   @id @default(cuid())
+  code         String   @unique
+  name         String
+  description  String?  @db.Text
+  monthlyPrice Decimal  @default(0) @db.Decimal(18, 2)
+  currency     String   @default("COP")
+  featuresJson String?  @db.Text
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  subscriptions Subscription[]
+
+  @@index([active, name])
+}
+
+model Subscription {
+  id         String    @id @default(cuid())
+  businessId String    @unique
+  planId     String
+  status     String    @default("TRIAL")
+  startsAt   DateTime  @default(now())
+  endsAt     DateTime?
+  autoRenew  Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  plan     Plan     @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([planId, status])
+  @@index([status, endsAt])
+}
+
+model PlatformAdmin {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         String    @default("SUPER_ADMIN")
+  active       Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  auditLogs       PlatformAdminAuditLog[]
+  supportSessions SupportSession[]
+  resolvedEvents  SystemEvent[]           @relation("ResolvedSystemEvents")
+
+  @@index([active, email])
+}
+
+model SupportSession {
+  id              String    @id @default(cuid())
+  platformAdminId String
+  businessId      String
+  reason          String    @db.Text
+  status          String    @default("ACTIVE")
+  startedAt       DateTime  @default(now())
+  expiresAt       DateTime
+  endedAt         DateTime?
+  viewCount       Int       @default(0)
+  lastViewedAt    DateTime?
+
+  platformAdmin PlatformAdmin           @relation(fields: [platformAdminId], references: [id], onDelete: Restrict)
+  business      Business                @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  auditLogs     PlatformAdminAuditLog[]
+
+  @@index([platformAdminId, status, expiresAt])
+  @@index([businessId, startedAt])
+}
+
+model PlatformAdminAuditLog {
+  id               String   @id @default(cuid())
+  platformAdminId  String
+  businessId       String?
+  supportSessionId String?
+  action           String
+  entity           String
+  entityId         String?
+  summary          String   @db.Text
+  dataJson         String?  @db.Text
+  createdAt        DateTime @default(now())
+
+  platformAdmin  PlatformAdmin   @relation(fields: [platformAdminId], references: [id], onDelete: Restrict)
+  business       Business?       @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  supportSession SupportSession? @relation(fields: [supportSessionId], references: [id], onDelete: SetNull)
+
+  @@index([platformAdminId, createdAt])
+  @@index([businessId, createdAt])
+  @@index([supportSessionId, createdAt])
+}
+
+model SystemEvent {
+  id                String    @id @default(cuid())
+  businessId        String?
+  level             String    @default("ERROR")
+  source            String
+  code              String?
+  message           String    @db.Text
+  detailsJson       String?   @db.Text
+  resolvedAt        DateTime?
+  resolvedByAdminId String?
+  createdAt         DateTime  @default(now())
+
+  business   Business?      @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  resolvedBy PlatformAdmin? @relation("ResolvedSystemEvents", fields: [resolvedByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@index([level, resolvedAt, createdAt])
+}
+
+model User {
+  id           String   @id @default(cuid())
+  businessId   String
+  name         String
+  email        String   @unique
+  phone        String?
+  passwordHash String
+  role         String   @default("ADMIN")
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  business           Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  sales              Sale[]
+  expenses           Expense[]
+  inventoryMovements InventoryMovement[]
+  auditLogs          AuditLog[]
+  passwordResetRequests PasswordResetRequest[]
+  dataImports          DataImport[]
+
+  @@unique([id, businessId])
+  @@index([businessId, active])
+}
+
+model Product {
+  id             String   @id @default(cuid())
+  businessId     String
+  sku            String
+  name           String
+  type           String   @default("PRODUCT")
+  category       String?
+  brand          String?
+  barcode        String?
+  description    String?  @db.Text
+  features       String?  @db.Text
+  imagePath      String?
+  unit           String   @default("unidad")
+  cost           Decimal  @default(0) @db.Decimal(18, 2)
+  price          Decimal  @default(0) @db.Decimal(18, 2)
+  taxRate        Decimal  @default(0) @db.Decimal(5, 2)
+  weight         Decimal? @db.Decimal(18, 3)
+  stock          Decimal  @default(0) @db.Decimal(18, 3)
+  minStock       Decimal  @default(0) @db.Decimal(18, 3)
+  trackStock     Boolean  @default(true)
+  showInCatalog  Boolean  @default(true)
+  showInSales    Boolean  @default(true)
+  imageRevision  Int      @default(0)
+  nextVariantSku Int      @default(1)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  business           Business               @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  productVariants    ProductVariant[]
+  landingProduct     LandingProduct?
+  saleItems          SaleItem[]
+  recipeInputs       ProductInput[]         @relation("RecipeProduct")
+  usedAsInput        ProductInput[]         @relation("RecipeInput")
+  usedAsVariantInput ProductVariantInput[]  @relation("VariantRecipeInput")
+  inputConsumptions  SaleInputConsumption[]
+  inventoryMovements InventoryMovement[]
+  suppliers          SupplierProduct[]
+  promotionLinks     PromotionProduct[]
+  comboItems         ComboItem[]
+  comboComponents    SaleComboComponent[]
+
+  @@unique([id, businessId])
+  @@unique([businessId, sku])
+  @@index([businessId, type, active, name])
+  @@index([businessId, active, name])
+  @@index([businessId, stock, minStock])
+}
+
+model ProductVariant {
+  id                 String    @id @default(cuid())
+  businessId         String
+  productId          String
+  sku                String
+  barcode            String?
+  name               String?
+  attributesJson     String    @db.Text
+  attributeSignature String    @db.VarChar(191)
+  description        String?   @db.Text
+  imagePath          String?
+  cost               Decimal?  @db.Decimal(18, 2)
+  price              Decimal?  @db.Decimal(18, 2)
+  taxRate            Decimal?  @db.Decimal(5, 2)
+  weight             Decimal?  @db.Decimal(18, 3)
+  stock              Decimal   @default(0) @db.Decimal(18, 3)
+    minStock           Decimal   @default(0) @db.Decimal(18, 3)
+    trackStock         Boolean   @default(true)
+    inheritsRecipe     Boolean   @default(true)
+    imageRevision      Int       @default(0)
+  active             Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  business           Business               @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  product            Product                @relation(fields: [productId, businessId], references: [id, businessId], onDelete: Cascade)
+  saleItems          SaleItem[]
+  inventoryMovements InventoryMovement[]
+  comboItems         ComboItem[]
+  comboComponents    SaleComboComponent[]
+  promotionLinks     PromotionVariant[]
+  recipeInputs       ProductVariantInput[]
+
+  @@unique([id, businessId])
+  @@unique([businessId, sku])
+  @@unique([businessId, productId, attributeSignature])
+  @@unique([businessId, barcode])
+  @@index([businessId, productId, active])
+  @@index([businessId, active, sku])
+  @@index([businessId, stock, minStock])
+}
+
+model Customer {
+  id         String   @id @default(cuid())
+  businessId String
+  name       String
+  phone      String?
+  email      String?
+  document   String?
+  notes      String?  @db.Text
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  sales    Sale[]
+
+  @@unique([id, businessId])
+  @@index([businessId, active, name])
+  @@index([businessId, phone])
+  @@index([businessId, document])
+}
+
+model Supplier {
+  id         String   @id @default(cuid())
+  businessId String
+  name       String
+  phone      String?
+  email      String?
+  notes      String?  @db.Text
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business           Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  products           SupplierProduct[]
+  inventoryMovements InventoryMovement[]
+  expenses           Expense[]
+
+  @@unique([id, businessId])
+  @@index([businessId, active, name])
+}
+
+model SupplierProduct {
+  businessId  String
+  supplierId  String
+  productId   String
+  supplierSku String?
+  lastCost    Decimal? @db.Decimal(18, 2)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  supplier Supplier @relation(fields: [supplierId, businessId], references: [id, businessId], onDelete: Cascade)
+  product  Product  @relation(fields: [productId, businessId], references: [id, businessId], onDelete: Cascade)
+
+  @@id([businessId, supplierId, productId])
+  @@index([businessId, productId])
+}
+
+model ProductInput {
+  id         String   @id @default(cuid())
+  businessId String
+  productId  String
+  inputId    String
+  quantity   Decimal  @db.Decimal(18, 3)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  product  Product  @relation("RecipeProduct", fields: [productId, businessId], references: [id, businessId], onDelete: Cascade)
+  input    Product  @relation("RecipeInput", fields: [inputId, businessId], references: [id, businessId], onDelete: Restrict)
+
+  @@unique([businessId, productId, inputId])
+  @@index([businessId, inputId])
+  @@index([businessId, productId])
+}
+
+model ProductVariantInput {
+  id         String   @id @default(cuid())
+  businessId String
+  variantId  String
+  inputId    String
+  quantity   Decimal  @db.Decimal(18, 3)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  variant  ProductVariant @relation(fields: [variantId, businessId], references: [id, businessId], onDelete: Cascade)
+  input    Product        @relation("VariantRecipeInput", fields: [inputId, businessId], references: [id, businessId], onDelete: Restrict)
+
+  @@unique([businessId, variantId, inputId])
+  @@index([businessId, inputId])
+  @@index([businessId, variantId])
+}
+
+model Sale {
+  id            String    @id @default(cuid())
+  businessId    String
+  customerId    String?
+  userId        String
+  number        String
+  status        String    @default("COMPLETED")
+  paymentMethod String
+  subtotal      Decimal   @db.Decimal(18, 2)
+  discount      Decimal   @default(0) @db.Decimal(18, 2)
+  total         Decimal   @db.Decimal(18, 2)
+  cashReceived  Decimal?  @db.Decimal(18, 2)
+  changeDue     Decimal?  @db.Decimal(18, 2)
+  requestKey    String?   @db.VarChar(100)
+  notes         String?   @db.Text
+  soldAt        DateTime  @default(now())
+  voidedAt      DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  business           Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer           Customer?           @relation(fields: [customerId, businessId], references: [id, businessId], onDelete: Restrict)
+  user               User                @relation(fields: [userId, businessId], references: [id, businessId], onDelete: Restrict)
+  items              SaleItem[]
+  inventoryMovements InventoryMovement[]
+
+  @@unique([id, businessId])
+  @@unique([businessId, number])
+  @@unique([businessId, requestKey])
+  @@index([businessId, status, soldAt])
+  @@index([businessId, customerId, soldAt])
+}
+
+model SaleItem {
+  id          String  @id @default(cuid())
+  businessId  String
+  saleId      String
+  productId   String?
+  variantId   String?
+  comboId     String?
+  productName String
+  sku         String
+  quantity    Decimal @db.Decimal(18, 3)
+  unitPrice   Decimal @db.Decimal(18, 2)
+  unitCost    Decimal @db.Decimal(18, 2)
+  discount    Decimal @default(0) @db.Decimal(18, 2)
+  lineTotal   Decimal @db.Decimal(18, 2)
+
+  business          Business               @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  sale              Sale                   @relation(fields: [saleId, businessId], references: [id, businessId], onDelete: Cascade)
+  product           Product?               @relation(fields: [productId, businessId], references: [id, businessId], onDelete: Restrict)
+  variant           ProductVariant?        @relation(fields: [variantId, businessId], references: [id, businessId], onDelete: Restrict)
+  combo             Combo?                 @relation(fields: [comboId, businessId], references: [id, businessId], onDelete: Restrict)
+  inputConsumptions SaleInputConsumption[]
+  comboComponents   SaleComboComponent[]
+
+  @@unique([id, businessId])
+  @@index([businessId, saleId])
+  @@index([businessId, productId])
+  @@index([businessId, variantId])
+  @@index([businessId, comboId])
+}
+
+model Promotion {
+  id              String    @id @default(cuid())
+  businessId      String
+  name            String
+  type            String
+  fixedPrice      Decimal?  @db.Decimal(18, 2)
+  discountPercent Decimal?  @db.Decimal(5, 2)
+  startsAt        DateTime?
+  endsAt          DateTime?
+  active          Boolean   @default(true)
+  applyToChildren Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  business Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  products PromotionProduct[]
+  variants PromotionVariant[]
+
+  @@unique([id, businessId])
+  @@index([businessId, active, startsAt, endsAt])
+  @@index([businessId, name])
+}
+
+model PromotionVariant {
+  businessId  String
+  promotionId String
+  variantId   String
+  createdAt   DateTime @default(now())
+
+  business  Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  promotion Promotion      @relation(fields: [promotionId, businessId], references: [id, businessId], onDelete: Cascade)
+  variant   ProductVariant @relation(fields: [variantId, businessId], references: [id, businessId], onDelete: Cascade)
+
+  @@id([businessId, promotionId, variantId])
+  @@index([businessId, variantId])
+}
+
+model PromotionProduct {
+  businessId  String
+  promotionId String
+  productId   String
+  createdAt   DateTime @default(now())
+
+  business  Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  promotion Promotion @relation(fields: [promotionId, businessId], references: [id, businessId], onDelete: Cascade)
+  product   Product   @relation(fields: [productId, businessId], references: [id, businessId], onDelete: Cascade)
+
+  @@id([businessId, promotionId, productId])
+  @@index([businessId, productId])
+}
+
+model Combo {
+  id          String    @id @default(cuid())
+  businessId  String
+  name        String
+  description String?   @db.Text
+  imagePath   String?
+  price       Decimal   @db.Decimal(18, 2)
+  active      Boolean   @default(true)
+  startsAt    DateTime?
+  endsAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  business  Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  items     ComboItem[]
+  saleItems SaleItem[]
+
+  @@unique([id, businessId])
+  @@index([businessId, deletedAt, active, startsAt, endsAt])
+  @@index([businessId, name])
+}
+
+model BackgroundJob {
+  id             String    @id @default(cuid())
+  businessId     String?
+  type           String
+  payloadJson    String?   @db.LongText
+  status         String    @default("PENDING")
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(3)
+  runAt          DateTime  @default(now())
+  lockedAt       DateTime?
+  lockedBy       String?   @db.VarChar(100)
+  lastError      String?   @db.Text
+  resultJson     String?   @db.LongText
+  resultPath     String?
+  resultMime     String?   @db.VarChar(100)
+  resultFilename String?   @db.VarChar(191)
+  completedAt    DateTime?
+  failedAt       DateTime?
+  idempotencyKey String?   @unique @db.VarChar(191)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  business Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+
+  @@index([status, runAt, createdAt])
+  @@index([businessId, status, createdAt])
+}
+
+model DataImport {
+  id           String    @id @default(cuid())
+  businessId   String
+  userId       String
+  type         String
+  status       String    @default("PREVIEW")
+  sourceHash   String    @db.Char(64)
+  recordsJson  String    @db.LongText
+  errorsJson   String    @db.LongText
+  totalRecords Int
+  validRecords Int
+  errorRecords Int
+  importedRecords Int       @default(0)
+  expiresAt    DateTime
+  confirmedAt  DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId, businessId], references: [id, businessId], onDelete: Restrict)
+
+  @@unique([id, businessId])
+  @@index([businessId, status, createdAt])
+  @@index([businessId, userId, createdAt])
+  @@index([expiresAt, status])
+}
+
+model PasswordResetRequest {
+  id             String    @id @default(cuid())
+  businessId     String?
+  userId         String?
+  identifierHash String    @map("emailHash") @db.Char(64)
+  ipHash         String    @db.Char(64)
+  codeHash       String?   @unique @map("tokenHash") @db.Char(64)
+  codeCiphertext String?   @db.Text
+  status         String    @default("PENDING")
+  generatedAt    DateTime?
+  expiresAt      DateTime?
+  usedAt         DateTime?
+  cancelledAt    DateTime?
+  failedAttempts Int       @default(0)
+  lockedUntil    DateTime?
+  lastAttemptAt  DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  business Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([identifierHash, createdAt])
+  @@index([ipHash, createdAt])
+  @@index([userId, status, createdAt])
+  @@index([status, expiresAt])
+}
+
+model ComboItem {
+  id         String   @id @default(cuid())
+  businessId String
+  comboId    String
+  productId  String
+  variantId  String?
+  quantity   Decimal  @db.Decimal(18, 3)
+  createdAt  DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  combo    Combo    @relation(fields: [comboId, businessId], references: [id, businessId], onDelete: Cascade)
+  product  Product  @relation(fields: [productId, businessId], references: [id, businessId], onDelete: Restrict)
+  variant  ProductVariant? @relation(fields: [variantId, businessId], references: [id, businessId], onDelete: Restrict)
+
+  @@unique([businessId, comboId, productId, variantId])
+  @@index([businessId, productId])
+  @@index([businessId, variantId])
+}
+
+model SaleComboComponent {
+  id          String  @id @default(cuid())
+  businessId  String
+  saleItemId  String
+  productId   String?
+  variantId   String?
+  productName String
+  sku         String
+  quantity    Decimal @db.Decimal(18, 3)
+  unitCost    Decimal @db.Decimal(18, 2)
+  totalCost   Decimal @db.Decimal(18, 2)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  saleItem SaleItem @relation(fields: [saleItemId, businessId], references: [id, businessId], onDelete: Cascade)
+  product  Product? @relation(fields: [productId, businessId], references: [id, businessId], onDelete: Restrict)
+  variant  ProductVariant? @relation(fields: [variantId, businessId], references: [id, businessId], onDelete: Restrict)
+
+  @@index([businessId, saleItemId])
+  @@index([businessId, productId])
+  @@index([businessId, variantId])
+}
+
+model SaleInputConsumption {
+  id         String  @id @default(cuid())
+  businessId String
+  saleItemId String
+  inputId    String?
+  inputName  String
+  sku        String
+  quantity   Decimal @db.Decimal(18, 3)
+  unitCost   Decimal @db.Decimal(18, 2)
+  totalCost  Decimal @db.Decimal(18, 2)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  saleItem SaleItem @relation(fields: [saleItemId, businessId], references: [id, businessId], onDelete: Cascade)
+  input    Product? @relation(fields: [inputId, businessId], references: [id, businessId], onDelete: Restrict)
+
+  @@index([businessId, saleItemId])
+  @@index([businessId, inputId])
+}
+
+model InventoryMovement {
+  id          String   @id @default(cuid())
+  businessId  String
+  productId   String
+  variantId   String?
+  userId      String?
+  supplierId  String?
+  saleId      String?
+  type        String
+  quantity    Decimal  @db.Decimal(18, 3)
+  stockBefore Decimal  @db.Decimal(18, 3)
+  stockAfter  Decimal  @db.Decimal(18, 3)
+  unitCost    Decimal? @db.Decimal(18, 2)
+  note        String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  product  Product   @relation(fields: [productId, businessId], references: [id, businessId], onDelete: Restrict)
+  variant  ProductVariant? @relation(fields: [variantId, businessId], references: [id, businessId], onDelete: Restrict)
+  user     User?     @relation(fields: [userId, businessId], references: [id, businessId], onDelete: Restrict)
+  supplier Supplier? @relation(fields: [supplierId, businessId], references: [id, businessId], onDelete: Restrict)
+  sale     Sale?     @relation(fields: [saleId, businessId], references: [id, businessId], onDelete: Restrict)
+
+  @@index([businessId, productId, createdAt])
+  @@index([businessId, variantId, createdAt])
+  @@index([businessId, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  businessId String
+  userId     String?
+  action     String
+  entity     String
+  entityId   String
+  summary    String   @db.Text
+  dataJson   String?  @db.Text
+  createdAt  DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User?    @relation(fields: [userId, businessId], references: [id, businessId], onDelete: Restrict)
+
+  @@index([businessId, createdAt])
+  @@index([businessId, entity, entityId])
+}
+
+model Expense {
+  id            String   @id @default(cuid())
+  businessId    String
+  supplierId    String?
+  userId        String?
+  category      String
+  description   String   @db.VarChar(200)
+  amount        Decimal  @db.Decimal(18, 2)
+  spentAt       DateTime
+  paymentMethod String
+  recurring     Boolean  @default(false)
+  recurrence    String?
+  notes         String?  @db.Text
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  supplier Supplier? @relation(fields: [supplierId, businessId], references: [id, businessId], onDelete: Restrict)
+  user     User?     @relation(fields: [userId, businessId], references: [id, businessId], onDelete: Restrict)
+
+  @@index([businessId, active, spentAt])
+  @@index([businessId, category, spentAt])
+  @@index([businessId, supplierId])
+}
+
+model LandingPage {
+  logoPath       String?
+  bannerPath     String?
+  primaryColor   String? @db.VarChar(7)
+  buttonColor    String? @db.VarChar(7)
+  contactInfo    String? @db.Text
+  id         String   @id @default(cuid())
+  businessId String   @unique
+  slug       String   @unique @db.VarChar(63)
+  enabled    Boolean  @default(false)
+  whatsapp   String   @db.VarChar(15)
+  brandName  String?  @db.VarChar(160)
+  offerSummary String? @db.Text
+  targetAudience String? @db.Text
+  priceSummary String? @db.VarChar(300)
+  mainBenefit String? @db.Text
+  differentiator String? @db.Text
+  trafficSource String? @db.VarChar(120)
+  conversionGoal String? @db.VarChar(120)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  products   LandingProduct[]
+}
+
+model LandingProduct {
+  id               String @id @default(cuid())
+  businessId       String
+  productId        String @unique
+  selected         Boolean @default(false)
+  extraDescription String @db.Text
+  attributesJson   String @db.Text
+  updatedAt        DateTime @updatedAt
+  page             LandingPage @relation(fields: [businessId], references: [businessId], onDelete: Cascade)
+  product          Product @relation(fields: [productId, businessId], references: [id, businessId], onDelete: Cascade)
+  images           LandingImage[]
+  @@unique([productId, businessId])
+  @@index([businessId, selected])
+}
+
+model LandingImage {
+  id        String @id @default(cuid())
+  businessId String
+  productId String
+  path      String
+  createdAt DateTime @default(now())
+  product   LandingProduct @relation(fields: [productId, businessId], references: [productId, businessId], onDelete: Cascade)
+  @@index([businessId, productId])
+}

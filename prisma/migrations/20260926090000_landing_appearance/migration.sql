@@ -1,0 +1,6 @@
+ALTER TABLE `LandingPage`
+  ADD COLUMN `logoPath` VARCHAR(191) NULL,
+  ADD COLUMN `bannerPath` VARCHAR(191) NULL,
+  ADD COLUMN `primaryColor` VARCHAR(7) NULL,
+  ADD COLUMN `buttonColor` VARCHAR(7) NULL,
+  ADD COLUMN `contactInfo` TEXT NULL;
