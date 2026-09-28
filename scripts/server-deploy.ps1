@@ -36,7 +36,7 @@ function Wait-Healthy {
   throw "La aplicación no respondió correctamente: $Url"
 }
 function Get-Pm2Apps {
-  $raw = & $script:Node $script:Pm2Cli jlist
+  $raw = & $script:Node (Join-Path $RepositoryRoot "scripts\pm2-deploy-state.cjs") $script:Pm2Cli
   if ($LASTEXITCODE -ne 0) { throw "Sin acceso a PM2. Ejecuta con la misma cuenta y elevación que administra PM2." }
   try { return @((($raw -join [Environment]::NewLine) | ConvertFrom-Json)) }
   catch { throw "PM2 no devolvió una lista válida de procesos." }
