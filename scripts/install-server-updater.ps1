@@ -1,10 +1,11 @@
 ﻿[CmdletBinding()]
 param(
-  [string]$RepositoryRoot = (Split-Path $PSScriptRoot -Parent),
+  [string]$RepositoryRoot = "",
   [string]$Pm2Cli = (Join-Path $env:APPDATA "npm\node_modules\pm2\bin\pm2"),
   [string]$TaskName = "CentraloPues-Actualizar"
 )
 $ErrorActionPreference = "Stop"
+if ([string]::IsNullOrWhiteSpace($RepositoryRoot)) { $RepositoryRoot = Split-Path -Parent $PSScriptRoot }
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = New-Object Security.Principal.WindowsPrincipal($identity)
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {

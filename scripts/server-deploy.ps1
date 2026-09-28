@@ -1,10 +1,11 @@
 ﻿[CmdletBinding()]
 param(
-  [string]$RepositoryRoot = (Split-Path $PSScriptRoot -Parent),
+  [string]$RepositoryRoot = "",
   [string]$Pm2Cli = (Join-Path $env:APPDATA "npm\node_modules\pm2\bin\pm2"),
   [switch]$CheckOnly
 )
 $ErrorActionPreference = "Stop"
+if ([string]::IsNullOrWhiteSpace($RepositoryRoot)) { $RepositoryRoot = Split-Path -Parent $PSScriptRoot }
 
 function Invoke-Checked {
   param([string]$Exe, [string[]]$Arguments)
