@@ -45,6 +45,7 @@
     ".next-landing-shop-release/types/**/*.ts"
   ],
   "exclude": [
+    ".deploy",
     "node_modules",
     "apps/storefront"
   ]
