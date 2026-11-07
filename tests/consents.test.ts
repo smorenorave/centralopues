@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {consentValidity, type ConsentEvidence, type ConsentPolicy} from '../src/lib/consent-rules';
+const policy:ConsentPolicy={versionId:'v1',everySession:false,validDays:30,signatureLevel:'SIMPLE'};
+const evidence:ConsentEvidence={versionId:'v1',productId:'laser',appointmentItemId:'session1',clinicalRevision:2,signedAt:new Date('2026-10-01T12:00:00Z'),expiresAt:null,revokedAt:null,signatureLevel:'SIMPLE'};
+const context={productId:'laser',itemId:'session2',clinicalRevision:2,now:new Date('2026-10-20T12:00:00Z')};
+test('reutiliza consentimiento vigente para el mismo servicio en otra sesión',()=>assert.equal(consentValidity(policy,evidence,context),'SIGNED'));
+test('no aplica un consentimiento a otro servicio del bono mixto',()=>assert.equal(consentValidity(policy,evidence,{...context,productId:'facial'}),'PENDING'));
+test('renueva por sesión solo cuando está configurado',()=>{assert.equal(consentValidity({...policy,everySession:true},evidence,context),'PENDING');assert.equal(consentValidity({...policy,everySession:true},evidence,{...context,itemId:'session1'}),'SIGNED');});
+test('caduca exactamente en el límite y respeta vigencia acortada',()=>{assert.equal(consentValidity(policy,evidence,{...context,now:new Date('2026-10-31T12:00:00Z')}),'EXPIRED');assert.equal(consentValidity({...policy,validDays:10},evidence,context),'EXPIRED');});
+test('ampliar vigencia no revive una firma que ya venció',()=>assert.equal(consentValidity({...policy,validDays:null},{...evidence,expiresAt:new Date('2026-10-15')},context),'EXPIRED'));
+test('una nueva versión y cambios relevantes requieren renovación',()=>{assert.equal(consentValidity({...policy,versionId:'v2'},evidence,context),'RENEWAL');assert.equal(consentValidity(policy,evidence,{...context,clinicalRevision:3}),'RENEWAL');});
+test('revocación y nivel de firma impiden reutilización',()=>{assert.equal(consentValidity(policy,{...evidence,revokedAt:new Date()},context),'REVOKED');assert.equal(consentValidity({...policy,signatureLevel:'ADVANCED'},evidence,context),'RENEWAL');});

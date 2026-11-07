@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -7,7 +8,7 @@ const env = { ...process.env, NODE_ENV: "production" };
 const nextBin = path.join(scriptDirectory, "..", "node_modules", "next", "dist", "bin", "next");
 const tsxRunner = path.join(scriptDirectory, "run-tsx.cjs");
 const web = spawn(process.execPath, [nextBin, "start", "-p", process.env.PORT || "3100"], { stdio: "inherit", env });
-const worker = spawn(process.execPath, [tsxRunner, "--env-file=.env", "scripts/job-worker.ts"], { stdio: "inherit", env });
+const worker = spawn(process.execPath, [tsxRunner, ...(existsSync(".env") ? ["--env-file=.env"] : []), "scripts/job-worker.ts"], { stdio: "inherit", env });
 let stopping = false;
 
 function terminate(child, signal) {

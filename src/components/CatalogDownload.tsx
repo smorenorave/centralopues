@@ -30,7 +30,7 @@ export function CatalogDownload() {
   const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
-    Promise.all([fetchJson<Business>("/api/business"), fetchJson<Product[]>("/api/products?type=PRODUCT&catalog=true"), fetchJson<Combo[]>("/api/combos?catalog=true")])
+    Promise.all([fetchJson<Business>("/api/business"), fetchJson<Product[]>("/api/products?catalog=true"), fetchJson<Combo[]>("/api/combos?catalog=true")])
       .then(([businessData, productData, comboData]) => { setBusiness(businessData); setProducts(productData); setCombos(comboData); })
       .catch((caught) => setError(caught instanceof Error ? caught.message : "No se pudo cargar el catálogo."))
       .finally(() => setLoading(false));
@@ -66,7 +66,7 @@ export function CatalogDownload() {
 
   if (loading) return <LoadingState label="Preparando catálogo…"/>;
   return <>
-    <PageHeader eyebrow="Para tus clientes" title="Catálogo" description="Previsualiza los productos actuales y descarga un PDF profesional listo para compartir." actions={<button type="button" className="button primary" onClick={() => void downloadPdf()} disabled={generating}><Download size={18}/>{generating ? "Generando…" : "Descargar PDF"}</button>}/>
+    <PageHeader eyebrow="Para tus clientes" title="Catálogo" description="Revisa y descarga tu catálogo." actions={<button type="button" className="button primary" onClick={() => void downloadPdf()} disabled={generating}><Download size={18}/>{generating ? "Generando…" : "Descargar PDF"}</button>}/>
     {error && <div className="alert danger">{error}</div>}
     <section className="catalog-identity panel">
       <ProductImage src={business?.logoUrl ?? null} name={business?.name ?? "Negocio"} className="catalog-logo"/>

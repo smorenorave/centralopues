@@ -1,0 +1,9 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import { fetchJson } from "@/lib/client";
+export function ClinicalPhotos({customerId,procedures}:{customerId:string;procedures:{id:string;product:{name:string};startedAt:string}[]}) {
+ const [photos,setPhotos]=useState<{id:string;createdAt:string}[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const load=useCallback(async()=>setPhotos(await fetchJson(`/api/clinical/photos?customerId=${customerId}`)),[customerId]);
+ useEffect(()=>{load().catch(e=>setError(e.message));},[load]);
+ return <section><h3>Fotografías de seguimiento</h3><p>Solo se admite la carga con autorización específica vigente. Las imágenes se vinculan al procedimiento y se elimina su información de ubicación.</p>{error&&<p className="alert danger">{error}</p>}<form className="form-grid" onSubmit={async e=>{e.preventDefault();const data=new FormData(e.currentTarget);setBusy(true);setError('');try{await fetchJson('/api/clinical/photos',{method:'POST',body:data});await load();}catch(e){setError(e instanceof Error?e.message:'No se pudo guardar');}finally{setBusy(false);}}}><label className="field"><span>Procedimiento</span><select name="procedureId" required><option value="">Seleccionar</option>{procedures.map(p=><option key={p.id} value={p.id}>{p.product.name} · {new Date(p.startedAt).toLocaleDateString('es-ES')}</option>)}</select></label><label className="field"><span>Fotografía</span><input name="file" type="file" accept="image/jpeg,image/png,image/webp" required/></label><button className="button secondary" disabled={busy}>Guardar fotografía autorizada</button></form><div className="card-directory">{photos.map(p=><a target="_blank" rel="noreferrer" href={`/api/clinical/photos?id=${p.id}`} key={p.id}>Ver fotografía · {new Date(p.createdAt).toLocaleString('es-ES')}</a>)}</div></section>;
+}

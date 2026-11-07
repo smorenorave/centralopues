@@ -5,6 +5,7 @@
   "description": "Centro de operaciones comercial para pequenos negocios",
   "scripts": {
     "dev": "next dev -p 3100",
+    "dev:local": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/start-local.ps1",
     "prebuild": "prisma generate",
     "build": "next build",
     "start": "next start -p 3100",
@@ -13,17 +14,22 @@
     "worker:drain": "node scripts/run-tsx.cjs --env-file=.env scripts/drain-jobs.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit --incremental false",
-    "test": "node scripts/run-tsx.cjs --test tests/**/*.test.ts",
+    "test": "node scripts/run-tests.cjs",
+    "test:database": "node scripts/run-tests.cjs database",
+    "test:all": "node scripts/run-tests.cjs all",
     "test:smoke": "node --env-file=.env scripts/smoke-production.mjs",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:backup": "node scripts/backup-mysql.mjs",
     "db:seed": "node scripts/run-tsx.cjs --env-file=.env prisma/seed.ts",
+    "db:seed:local": "node scripts/run-tsx.cjs --env-file=.env prisma/seed-local.ts",
     "db:studio": "prisma studio",
     "db:mysql:setup": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup-mysql-local.ps1",
     "db:migrate:sqlite-to-mysql": "node scripts/run-tsx.cjs --env-file=.env scripts/migrate-sqlite-to-mysql.ts",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "db:seed:bank:local": "node scripts/run-tsx.cjs --env-file=.env scripts/seed-bank-local.ts",
+    "test:bank:local": "node scripts/run-tsx.cjs --env-file=.env scripts/check-bank-local.ts"
   },
   "dependencies": {
     "@fontsource/noto-sans": "^5.3.0",
@@ -32,11 +38,14 @@
     "jose": "6.1.0",
     "lucide-react": "0.544.0",
     "next": "15.5.25",
+    "pdf-lib": "^1.17.1",
+    "pdf-parse": "^2.4.5",
     "pdfkit": "^0.20.2",
     "react": "19.1.1",
     "react-dom": "19.1.1",
     "recharts": "3.1.2",
     "sharp": "^0.35.4",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "4.0.17"
   },
   "devDependencies": {

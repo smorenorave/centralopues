@@ -39,5 +39,5 @@ export function calculateSale(items: SaleCalculationItem[], globalDiscount = 0) 
 }
 
 export function formatMoney(value: number | string, currency = "COP") {
-  return new Intl.NumberFormat("es-CO", { style: "currency", currency, maximumFractionDigits: 0 }).format(Number(value));
+  return new Intl.NumberFormat(currency === "EUR" ? "es-ES" : "es-CO", { style: "currency", currency, maximumFractionDigits: currency === "EUR" ? 2 : 0 }).format(Number(value));
 }

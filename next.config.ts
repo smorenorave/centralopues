@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   compress: true,
+  serverExternalPackages: ["pdf-parse", "xlsx"],
   productionBrowserSourceMaps: false,
   outputFileTracingIncludes: {
     "/api/catalog/pdf": ["./node_modules/@fontsource/noto-sans/files/noto-sans-latin-*-normal.woff"],

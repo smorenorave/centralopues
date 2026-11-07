@@ -25,7 +25,7 @@ export function SuppliersManager() {
   function toggleProduct(id:string){setForm(current=>({...current,productIds:current.productIds.includes(id)?current.productIds.filter(item=>item!==id):[...current.productIds,id]}));}
   if(loading)return <LoadingState label="Cargando proveedores…"/>;
   return <>
-  <PageHeader eyebrow="Abastecimiento" title="Proveedores" description="Centraliza contactos, productos suministrados y el contexto de tus compras." actions={<div className="page-button-group"><ImportXmlLink type="SUPPLIER"/><button className="button primary" onClick={create}><Plus size={18}/>Nuevo proveedor</button></div>}/>
+  <PageHeader eyebrow="Abastecimiento" title="Proveedores" description="Contactos y suministros." actions={<div className="page-button-group"><ImportXmlLink type="SUPPLIER"/><button className="button primary" onClick={create}><Plus size={18}/>Nuevo proveedor</button></div>}/>
   {message&&!open&&<div className="alert danger">{message}</div>}
   <section className="summary-strip"><div><Truck size={20}/><span><strong>{suppliers.length}</strong> proveedores activos</span></div><div><Boxes size={20}/><span><strong>{new Set(suppliers.flatMap(s=>s.products.map(p=>p.id))).size}</strong> productos vinculados</span></div></section>
   <section className="toolbar"><label className="search-box"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar proveedor, contacto o producto…"/></label></section>

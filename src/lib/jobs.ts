@@ -68,6 +68,12 @@ export async function hardDeleteBusiness(businessId: string, cleanupQueuedJobs =
     const business = await tx.business.findUnique({ where: { id: businessId }, select: { deletedAt: true } });
     if (!business?.deletedAt) return;
 
+    // Remove the agenda's references before the existing commercial records.
+    await tx.appointment.deleteMany({ where: { businessId } });
+    await tx.customerBond.deleteMany({ where: { businessId } });
+    await tx.serviceBookingProfile.deleteMany({ where: { businessId } });
+    await tx.scheduleSettings.deleteMany({ where: { businessId } });
+    await tx.salePayment.deleteMany({ where: { businessId } });
     await tx.saleInputConsumption.deleteMany({ where: { businessId } });
     await tx.saleComboComponent.deleteMany({ where: { businessId } });
     await tx.inventoryMovement.deleteMany({ where: { businessId } });

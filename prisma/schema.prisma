@@ -3,12 +3,154 @@ generator client {
   output   = "../src/generated/prisma-client"
 }
 
+model ScheduleSettings {
+  businessId String @id
+  spaces Int @default(1)
+  // Empty until an administrator explicitly configures opening intervals.
+  hoursJson String @db.Text
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+model ServiceBookingProfile {
+  productId String @id
+  businessId String
+  durationMinutes Int
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId, businessId], references: [id, businessId], onDelete: Cascade)
+  @@unique([productId, businessId])
+  @@index([businessId])
+}
+
+model CustomerBond {
+  id String @id @default(cuid())
+  businessId String
+  customerId String
+  saleItemId String @unique
+  name String
+  createdAt DateTime @default(now())
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId, businessId], references: [id, businessId], onDelete: Restrict)
+  saleItem SaleItem @relation(fields: [saleItemId, businessId], references: [id, businessId], onDelete: Restrict)
+  @@unique([saleItemId, businessId])
+  lines CustomerBondLine[]
+  @@unique([id, businessId])
+  @@index([businessId, customerId])
+}
+
+model CustomerBondLine {
+consentSignatures ConsentSignature[]
+procedures ProcedureRecord[]
+
+  id String @id @default(cuid())
+  businessId String
+  bondId String
+  productId String
+  name String
+  sessions Int
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  bond CustomerBond @relation(fields: [bondId, businessId], references: [id, businessId], onDelete: Cascade)
+  product Product @relation(fields: [productId, businessId], references: [id, businessId], onDelete: Restrict)
+  appointmentItems AppointmentItem[]
+  @@unique([id, businessId])
+  @@index([businessId, bondId])
+}
+
+model Appointment {
+  saleId String? @unique
+  sale Sale? @relation(fields: [saleId, businessId], references: [id, businessId], onDelete: Restrict)
+  @@unique([saleId, businessId])
+consentSignatures ConsentSignature[]
+procedures ProcedureRecord[]
+
+  id String @id @default(cuid())
+  businessId String
+  customerId String
+  professionalId String?
+  startsAt DateTime
+  endsAt DateTime
+  space Int
+  status String @default("SCHEDULED")
+  notes String? @db.Text
+  total Decimal @db.Decimal(18, 2)
+  version Int @default(1)
+  requestKey String @db.VarChar(100)
+  activeSeconds Int @default(0)
+  activeSince DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId, businessId], references: [id, businessId], onDelete: Restrict)
+  professional User? @relation(fields: [professionalId, businessId], references: [id, businessId], onDelete: Restrict)
+  items AppointmentItem[]
+  events AppointmentEvent[]
+  @@unique([id, businessId])
+  @@unique([businessId, requestKey])
+  @@index([businessId, startsAt, endsAt])
+  @@index([businessId, customerId, startsAt])
+  @@index([businessId, professionalId, status])
+}
+
+model AppointmentItem {
+  consentSignatures ConsentSignature[]
+  procedures ProcedureRecord[]
+  id String @id @default(cuid())
+  businessId String
+  appointmentId String
+  productId String
+  bondLineId String?
+  name String
+  durationMinutes Int
+  originalPrice Decimal @db.Decimal(18, 2)
+  price Decimal @db.Decimal(18, 2)
+  promotionName String?
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointment Appointment @relation(fields: [appointmentId, businessId], references: [id, businessId], onDelete: Cascade)
+  product Product @relation(fields: [productId, businessId], references: [id, businessId], onDelete: Restrict)
+  bondLine CustomerBondLine? @relation(fields: [bondLineId, businessId], references: [id, businessId], onDelete: Restrict)
+  @@index([businessId, appointmentId])
+  @@index([businessId, bondLineId])
+  @@unique([id, businessId])
+}
+
+model AppointmentEvent {
+  id String @id @default(cuid())
+  businessId String
+  appointmentId String
+  userId String
+  action String
+  createdAt DateTime @default(now())
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointment Appointment @relation(fields: [appointmentId, businessId], references: [id, businessId], onDelete: Cascade)
+  user User @relation(fields: [userId, businessId], references: [id, businessId], onDelete: Restrict)
+  @@index([businessId, appointmentId, createdAt])
+}
+
 datasource db {
   provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
 model Business {
+  clinicalGovernance ClinicalGovernance?
+  clinicalHolds ClinicalHold[]
+  clinicalPhotos ClinicalPhoto[]
+clinicalDocumentTemplate DocumentTemplate[]
+clinicalDocumentVersion DocumentVersion[]
+clinicalServiceDocumentRequirement ServiceDocumentRequirement[]
+clinicalClinicalProfile ClinicalProfile[]
+clinicalClinicalAccess ClinicalAccess[]
+clinicalConsentSignature ConsentSignature[]
+clinicalConsentUse ConsentUse[]
+clinicalProcedureRecord ProcedureRecord[]
+
+  scheduleSettings ScheduleSettings?
+  serviceBookingProfiles ServiceBookingProfile[]
+  appointments Appointment[]
+  appointmentItems AppointmentItem[]
+  appointmentEvents AppointmentEvent[]
+  customerBonds CustomerBond[]
+  customerBondLines CustomerBondLine[]
+
   id               String    @id @default(cuid())
   name             String
   slug             String?   @unique
@@ -27,6 +169,10 @@ model Business {
   deletedByAdminId String?
   deletionType     String?
   nextSku          Int       @default(1)
+  businessMode     String    @default("BOTH")
+  appointmentsEnabled Boolean @default(true)
+  appearanceJson   String?   @db.Text
+  logoSize         Int       @default(44)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -58,6 +204,11 @@ model Business {
   backgroundJobs       BackgroundJob[]
   dataImports          DataImport[]
   landingPage          LandingPage?
+  salePayments         SalePayment[]
+  bankStatements       BankStatement[]
+  bankMovements        BankMovement[]
+  bankMatches          BankMatch[]
+  reconciliationRuns   ReconciliationRun[]
 
   @@index([status, deletedAt, createdAt])
 }
@@ -176,6 +327,13 @@ model SystemEvent {
 }
 
 model User {
+clinicalAccess ClinicalAccess[]
+consentSignatures ConsentSignature[]
+procedures ProcedureRecord[]
+
+  appointments Appointment[]
+  appointmentEvents AppointmentEvent[]
+
   id           String   @id @default(cuid())
   businessId   String
   name         String
@@ -194,12 +352,21 @@ model User {
   auditLogs          AuditLog[]
   passwordResetRequests PasswordResetRequest[]
   dataImports          DataImport[]
+  salePayments         SalePayment[]
 
   @@unique([id, businessId])
   @@index([businessId, active])
 }
 
 model Product {
+documentRequirements ServiceDocumentRequirement[]
+consentSignatures ConsentSignature[]
+procedures ProcedureRecord[]
+
+  bookingProfile ServiceBookingProfile?
+  appointmentItems AppointmentItem[]
+  bondLines CustomerBondLine[]
+
   id             String   @id @default(cuid())
   businessId     String
   sku            String
@@ -291,6 +458,15 @@ model ProductVariant {
 }
 
 model Customer {
+  clinicalHold ClinicalHold?
+  clinicalPhotos ClinicalPhoto[]
+clinicalProfiles ClinicalProfile[]
+consentSignatures ConsentSignature[]
+procedures ProcedureRecord[]
+
+  appointments Appointment[]
+  bonds CustomerBond[]
+
   id         String   @id @default(cuid())
   businessId String
   name       String
@@ -385,6 +561,7 @@ model ProductVariantInput {
 }
 
 model Sale {
+  appointment Appointment?
   id            String    @id @default(cuid())
   businessId    String
   customerId    String?
@@ -411,6 +588,7 @@ model Sale {
   inventoryMovements InventoryMovement[]
 
   @@unique([id, businessId])
+  payments SalePayment[]
   @@unique([businessId, number])
   @@unique([businessId, requestKey])
   @@index([businessId, status, soldAt])
@@ -418,6 +596,8 @@ model Sale {
 }
 
 model SaleItem {
+  customerBond CustomerBond?
+
   id          String  @id @default(cuid())
   businessId  String
   saleId      String
@@ -425,6 +605,7 @@ model SaleItem {
   variantId   String?
   comboId     String?
   productName String
+  itemType    String? @db.VarChar(20)
   sku         String
   quantity    Decimal @db.Decimal(18, 3)
   unitPrice   Decimal @db.Decimal(18, 2)
@@ -499,6 +680,7 @@ model PromotionProduct {
 }
 
 model Combo {
+  sessionPack Boolean @default(false)
   id          String    @id @default(cuid())
   businessId  String
   name        String
@@ -784,4 +966,284 @@ model LandingImage {
   createdAt DateTime @default(now())
   product   LandingProduct @relation(fields: [productId, businessId], references: [productId, businessId], onDelete: Cascade)
   @@index([businessId, productId])
+}
+
+model SalePayment {
+  id            String @id @default(cuid())
+  businessId    String
+  saleId        String
+  userId        String
+  amount        Decimal @db.Decimal(18, 2)
+  paymentMethod String
+  reference     String? @db.VarChar(120)
+  paidAt        DateTime
+  createdAt     DateTime @default(now())
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  sale Sale @relation(fields: [saleId, businessId], references: [id, businessId], onDelete: Restrict)
+  user User @relation(fields: [userId, businessId], references: [id, businessId], onDelete: Restrict)
+  @@unique([id, businessId])
+  @@index([businessId, paidAt])
+}
+
+model BankStatement {
+  id             String @id @default(cuid())
+  businessId     String
+  fileHash       String @db.Char(64)
+  originalPath   String
+  filename       String @db.VarChar(200)
+  bank           String @db.VarChar(120)
+  accountLast4   String @db.VarChar(4)
+  periodStart    String @db.VarChar(10)
+  periodEnd      String @db.VarChar(10)
+  openingBalance Decimal? @db.Decimal(18, 2)
+  closingBalance Decimal? @db.Decimal(18, 2)
+  status         String @default("DRAFT")
+  notes          String? @db.Text
+  methodsJson    String @db.Text
+  warningsJson   String @db.Text
+  version        Int @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  movements BankMovement[]
+  matches BankMatch[]
+  runs ReconciliationRun[]
+  @@unique([id, businessId])
+  @@unique([businessId, fileHash])
+  @@index([businessId, createdAt])
+}
+
+model BankMovement {
+  id            String @id @default(cuid())
+  businessId    String
+  statementId   String
+  rowIndex      Int
+  date          String @db.VarChar(10)
+  description   String @db.VarChar(500)
+  reference     String? @db.VarChar(120)
+  amount        Decimal @db.Decimal(18, 2)
+  originalJson  String @db.Text
+  fingerprint   String? @db.Char(64)
+  category      String @default("UNIDENTIFIED")
+  reason        String? @db.Text
+  matchId       String?
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  statement BankStatement @relation(fields: [statementId, businessId], references: [id, businessId], onDelete: Cascade)
+  match BankMatch? @relation(fields: [matchId, businessId], references: [id, businessId], onDelete: Restrict)
+  @@unique([id, businessId])
+  @@unique([businessId, fingerprint])
+  @@index([businessId, statementId, date])
+}
+
+model BankMatch {
+  id            String @id @default(cuid())
+  businessId    String
+  statementId   String
+  userId        String
+  status        String @default("CONFIRMED")
+  paymentsJson  String @db.LongText
+  bankAmount    Decimal @db.Decimal(18, 2)
+  paymentAmount Decimal @db.Decimal(18, 2)
+  reason        String @db.Text
+  createdAt     DateTime @default(now())
+  reversedAt    DateTime?
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  statement BankStatement @relation(fields: [statementId, businessId], references: [id, businessId], onDelete: Cascade)
+  movements BankMovement[]
+  @@unique([id, businessId])
+  @@index([businessId, status])
+}
+
+model ReconciliationRun {
+  id          String @id @default(cuid())
+  businessId  String
+  statementId String
+  userId      String
+  reportJson  String @db.LongText
+  createdAt   DateTime @default(now())
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  statement BankStatement @relation(fields: [statementId, businessId], references: [id, businessId], onDelete: Cascade)
+  @@index([businessId, statementId, createdAt])
+}
+
+model DocumentTemplate {
+id String @id @default(cuid())
+ businessId String
+ name String
+ category String
+ active Boolean @default(true)
+ createdAt DateTime @default(now())
+ versions DocumentVersion[]
+ requirements ServiceDocumentRequirement[]
+business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+@@unique([id, businessId])
+}
+
+model DocumentVersion {
+id String @id @default(cuid())
+ businessId String
+ templateId String
+ number Int
+ sha256 String @db.VarChar(64)
+ encryptedPdf Bytes @db.LongBlob
+ createdAt DateTime @default(now())
+ template DocumentTemplate @relation(fields: [templateId, businessId], references: [id, businessId], onDelete: Restrict)
+ signatures ConsentSignature[]
+ requirements ServiceDocumentRequirement[]
+ @@unique([templateId, number])
+business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+@@unique([id, businessId])
+}
+
+model ServiceDocumentRequirement {
+id String @id @default(cuid())
+ businessId String
+ productId String
+ templateId String
+ versionId String
+ requiresSignature Boolean @default(true)
+ signatureLevel String @default("SIMPLE")
+ everySession Boolean @default(false)
+ validDays Int?
+ product Product @relation(fields: [productId, businessId], references: [id, businessId], onDelete: Restrict)
+ template DocumentTemplate @relation(fields: [templateId, businessId], references: [id, businessId], onDelete: Restrict)
+ version DocumentVersion @relation(fields: [versionId, businessId], references: [id, businessId], onDelete: Restrict)
+ @@unique([productId, templateId])
+business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+@@unique([id, businessId])
+}
+
+model ClinicalProfile {
+id String @id @default(cuid())
+ businessId String
+ customerId String
+ revision Int @default(1)
+ encryptedData Bytes @db.LongBlob
+ updatedAt DateTime @updatedAt
+ customer Customer @relation(fields: [customerId, businessId], references: [id, businessId], onDelete: Restrict)
+ @@unique([customerId, businessId])
+business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+@@unique([id, businessId])
+}
+
+model ClinicalAccess {
+id String @id @default(cuid())
+ businessId String
+ userId String
+ canRead Boolean @default(false)
+ canWrite Boolean @default(false)
+ canSign Boolean @default(false)
+ canDownload Boolean @default(false)
+ user User @relation(fields: [userId, businessId], references: [id, businessId], onDelete: Restrict)
+ @@unique([userId, businessId])
+business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+@@unique([id, businessId])
+}
+
+model ConsentSignature {
+ photos ClinicalPhoto[]
+id String @id @default(cuid())
+ businessId String
+ customerId String
+ productId String
+ appointmentId String
+ appointmentItemId String
+ appointmentItem AppointmentItem @relation(fields: [appointmentItemId, businessId], references: [id, businessId], onDelete: Restrict)
+ bondLineId String?
+ professionalId String
+ versionId String
+ clinicalRevision Int
+ signatureLevel String
+ signedAt DateTime @default(now())
+ expiresAt DateTime?
+ revokedAt DateTime?
+ encryptedEvidence Bytes @db.LongBlob
+ encryptedPdf Bytes @db.LongBlob
+ sha256 String @db.VarChar(64)
+ evidenceMac String @db.VarChar(64)
+ customer Customer @relation(fields: [customerId, businessId], references: [id, businessId], onDelete: Restrict)
+ product Product @relation(fields: [productId, businessId], references: [id, businessId], onDelete: Restrict)
+ appointment Appointment @relation(fields: [appointmentId, businessId], references: [id, businessId], onDelete: Restrict)
+ bondLine CustomerBondLine? @relation(fields: [bondLineId, businessId], references: [id, businessId], onDelete: Restrict)
+ professional User @relation(fields: [professionalId, businessId], references: [id, businessId], onDelete: Restrict)
+ version DocumentVersion @relation(fields: [versionId, businessId], references: [id, businessId], onDelete: Restrict)
+ uses ConsentUse[]
+ @@index([businessId, customerId, productId])
+business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+@@unique([id, businessId])
+}
+
+model ConsentUse {
+id String @id @default(cuid())
+ businessId String
+ signatureId String
+ procedureId String
+ signature ConsentSignature @relation(fields: [signatureId, businessId], references: [id, businessId], onDelete: Restrict)
+ procedure ProcedureRecord @relation(fields: [procedureId, businessId], references: [id, businessId], onDelete: Restrict)
+ @@unique([signatureId, procedureId])
+business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+@@unique([id, businessId])
+}
+
+model ProcedureRecord {
+ photos ClinicalPhoto[]
+id String @id @default(cuid())
+ businessId String
+ customerId String
+ appointmentId String
+ appointmentItemId String @unique
+ appointmentItem AppointmentItem @relation(fields: [appointmentItemId, businessId], references: [id, businessId], onDelete: Restrict)
+ productId String
+ bondLineId String?
+ professionalId String
+ startedAt DateTime @default(now())
+ completedAt DateTime?
+ encryptedNotes Bytes? @db.LongBlob
+ customer Customer @relation(fields: [customerId, businessId], references: [id, businessId], onDelete: Restrict)
+ appointment Appointment @relation(fields: [appointmentId, businessId], references: [id, businessId], onDelete: Restrict)
+ product Product @relation(fields: [productId, businessId], references: [id, businessId], onDelete: Restrict)
+ bondLine CustomerBondLine? @relation(fields: [bondLineId, businessId], references: [id, businessId], onDelete: Restrict)
+ professional User @relation(fields: [professionalId, businessId], references: [id, businessId], onDelete: Restrict)
+ uses ConsentUse[]
+ @@index([businessId, customerId, startedAt])
+business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+@@unique([id, businessId])
+}
+
+model ClinicalPhoto {
+ id String @id @default(cuid())
+ businessId String
+ customerId String
+ procedureId String
+ signatureId String
+ encryptedImage Bytes @db.LongBlob
+ sha256 String @db.VarChar(64)
+ createdAt DateTime @default(now())
+ business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+ customer Customer @relation(fields: [customerId, businessId], references: [id, businessId], onDelete: Restrict)
+ procedure ProcedureRecord @relation(fields: [procedureId, businessId], references: [id, businessId], onDelete: Restrict)
+ signature ConsentSignature @relation(fields: [signatureId, businessId], references: [id, businessId], onDelete: Restrict)
+ @@index([businessId, customerId, createdAt])
+}
+
+model ClinicalGovernance {
+ businessId String @id
+ region String
+ centerType String
+ retentionDays Int
+ legalBasis String @db.Text
+ approvedAt DateTime
+ approvedBy String
+ business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+}
+
+model ClinicalHold {
+ id String @id @default(cuid())
+ businessId String
+ customerId String
+ active Boolean @default(true)
+ updatedAt DateTime @updatedAt
+ business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+ customer Customer @relation(fields: [customerId, businessId], references: [id, businessId], onDelete: Restrict)
+ @@unique([customerId, businessId])
 }

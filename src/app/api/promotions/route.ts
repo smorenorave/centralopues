@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     const input = promotionSchema.parse(await request.json());
     const productIds = [...new Set(input.productIds)];
     const variantIds = [...new Set(input.variantIds)];
-    const count = await db.product.count({ where: { id: { in: productIds }, businessId: session.businessId, active: true, type: "PRODUCT" } });
+    const count = await db.product.count({ where: { id: { in: productIds }, businessId: session.businessId, active: true, type: { in: ["PRODUCT", "SERVICE"] } } });
     if (count !== productIds.length) throw new AppError("Uno de los productos no pertenece al negocio o no está disponible.", 422);
     if (await db.productVariant.count({ where: { id: { in: variantIds }, businessId: session.businessId, active: true } }) !== variantIds.length) throw new AppError("Una de las variantes no pertenece al negocio o no está disponible.", 422);
     const record = await db.$transaction(async (tx) => {

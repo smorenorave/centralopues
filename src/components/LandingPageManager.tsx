@@ -31,7 +31,7 @@ export function LandingPageManager() {
   if (!data) return error ? <div className="alert danger">{error}</div> : <LoadingState label="Cargando landing page…"/>;
   const url = data.page && data.publicBaseUrl ? data.publicBaseUrl + "/" + data.page.slug : null;
   return <>
-    <PageHeader eyebrow="Canal de ventas" title="Landing Page" description="Publica tus productos y recibe pedidos por WhatsApp. Los precios y variantes se actualizan desde tu catálogo."/>
+    <PageHeader eyebrow="Canal de ventas" title="Landing Page" description="Catálogo online con pedidos por WhatsApp."/>
     <form className="panel form-grid" onSubmit={save}>
       <div className="panel-heading span-2"><div><span className="eyebrow">Tu página de ventas</span><h2>Configuración</h2></div>{url && <a className="button secondary" href={url} target="_blank" rel="noreferrer"><ExternalLink size={16}/>Abrir página</a>}</div>
       {error && <div role="alert" className="alert danger span-2">{error}</div>}{message && <div role="status" className="alert success span-2">{message}</div>}

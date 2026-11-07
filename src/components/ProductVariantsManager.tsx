@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Camera, Copy, Edit3, Layers3, Plus, Power, Trash2, WandSparkles, X } from "lucide-react";
 import { fetchJson, jsonRequest, waitForJob } from "@/lib/client";
-import { formatMoney } from "@/lib/money";
+import { useBusinessMoney } from "./useBusinessMoney";
 import { Modal } from "./Modal";
 import { ProductImage } from "./ProductImage";
 
@@ -24,6 +24,7 @@ const suggestedName = (product: Product, attributes: Attribute[]) => [product.na
 const blank = (product: Product): VariantForm => ({ name: product.name, barcode: "", attributes: [], inheritDescription: true, description: "", inheritCost: true, cost: product.cost, inheritPrice: true, price: product.price, inheritTax: true, taxRate: product.taxRate, inheritWeight: true, weight: product.weight ?? 0, stock: 0, minStock: 0, trackStock: true, active: true, inheritInputs: true, inputs: (product.inputs ?? []).map((input) => ({ inputId: input.id, quantity: input.quantity })) });
 
 export function ProductVariantsManager({ product, startCreating = false, onClose, onChanged }: { product: Product | null; startCreating?: boolean; onClose: () => void; onChanged: () => Promise<void> }) {
+  const formatMoney = useBusinessMoney();
   const [variants, setVariants] = useState<ManagedVariant[]>([]); const [editing, setEditing] = useState<ManagedVariant | null>(null);
   const [form, setForm] = useState<VariantForm | null>(null); const [saving, setSaving] = useState(false); const [message, setMessage] = useState(""); const [notice, setNotice] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null); const [removeImage, setRemoveImage] = useState(false);

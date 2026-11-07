@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { hasPackageContents } from "./package-rules";
 
 const optionalText = (max: number) => z.string().trim().max(max).optional().nullable().transform((value) => value || null);
 
@@ -62,6 +63,12 @@ export const businessSchema = z.object({
   taxId: optionalText(50),
   currency: z.string().trim().min(3).max(3).transform((value) => value.toUpperCase()),
   timezone: z.string().trim().min(3).max(80),
+  appointmentsEnabled: z.boolean().optional(),
+  businessMode: z.enum(["PRODUCTS", "SERVICES", "BOTH"]).optional(),
+  logoSize: z.number().int().min(28).max(88).optional(),
+  appearance: z.object({
+    primary: z.string().regex(/^#[0-9a-fA-F]{6}$/), secondary: z.string().regex(/^#[0-9a-fA-F]{6}$/), background: z.string().regex(/^#[0-9a-fA-F]{6}$/), buttons: z.string().regex(/^#[0-9a-fA-F]{6}$/), menu: z.string().regex(/^#[0-9a-fA-F]{6}$/), headings: z.string().regex(/^#[0-9a-fA-F]{6}$/), highlights: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  }).optional(),
 });
 
 export const credentialsSchema = z.object({
@@ -173,8 +180,10 @@ export const expenseSchema = z.object({
 });
 
 export const saleSchema = z.object({
+  initialPayment: z.object({ amount: z.number().positive().multipleOf(0.01), paymentMethod: z.enum(["CASH", "TRANSFER", "CARD", "OTHER"]) }).optional(),
   customerId: z.string().optional().nullable(),
   paymentMethod: z.enum(["CASH", "TRANSFER", "CARD", "CREDIT", "OTHER"]),
+  paymentReference: optionalText(120),
   discount: z.coerce.number().min(0).max(999999999).default(0),
   cashReceived: z.coerce.number().min(0).max(999999999999).optional().nullable(),
   notes: optionalText(500),
@@ -182,7 +191,7 @@ export const saleSchema = z.object({
     productId: z.string().min(1).optional().nullable(),
     variantId: z.string().min(1).optional().nullable(),
     comboId: z.string().min(1).optional().nullable(),
-    freeSale: z.object({ concept: z.string().trim().min(1).max(191), value: z.number().finite().min(0.01).max(999999999) }).optional(),
+    freeSale: z.object({ concept: z.string().trim().min(1).max(191), value: z.number().finite().min(0.01).max(999999999), type: z.enum(["PRODUCT", "SERVICE"]).optional() }).optional(),
     quantity: z.coerce.number().positive().max(999999),
     unitPrice: z.coerce.number().min(0).max(999999999).optional(),
     discount: z.coerce.number().min(0).max(999999999).default(0),
@@ -213,14 +222,16 @@ export const promotionSchema = z.object({
 });
 
 export const comboSchema = z.object({
+  sessionPack: z.boolean().default(false),
   name: z.string().trim().min(2).max(120),
   description: optionalText(500),
   price: z.coerce.number().positive().max(999999999),
   active: z.boolean().default(true),
   startsAt: optionalDateTime,
   endsAt: optionalDateTime,
-  items: z.array(z.object({ productId: z.string().min(1), variantId: z.string().min(1).optional().nullable(), quantity: z.coerce.number().positive().max(999999) })).min(2).max(100),
+  items: z.array(z.object({ productId: z.string().min(1), variantId: z.string().min(1).optional().nullable(), quantity: z.coerce.number().positive().max(999999) })).min(1).max(100),
 }).superRefine((value, context) => {
+  if (!hasPackageContents(value.items)) context.addIssue({ code: "custom", path: ["items"], message: "Incluye dos referencias o al menos dos unidades de una misma referencia." });
   if (new Set(value.items.map((item) => `${item.productId}:${item.variantId ?? ""}`)).size !== value.items.length) context.addIssue({ code: "custom", path: ["items"], message: "Una misma referencia no puede repetirse dentro del combo." });
   if (value.startsAt && value.endsAt && value.endsAt <= value.startsAt) context.addIssue({ code: "custom", path: ["endsAt"], message: "La fecha final debe ser posterior a la inicial." });
 });

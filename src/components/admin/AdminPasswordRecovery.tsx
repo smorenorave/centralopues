@@ -61,7 +61,7 @@ export function AdminPasswordRecovery() {
   }
 
   return <>
-    <header className="admin-page-header"><div><span className="eyebrow">Seguridad de acceso</span><h1>Solicitudes de recuperación</h1><p>Consulta y administra los códigos que luego puedes compartir por WhatsApp, llamada u otro medio acordado.</p></div><button className="button secondary" onClick={() => void load()}><RefreshCw size={16}/>Actualizar</button></header>
+    <header className="admin-page-header"><div><span className="eyebrow">Seguridad de acceso</span><h1>Solicitudes de recuperación</h1><p>Gestiona códigos y compártelos por el canal acordado.</p></div><button className="button secondary" onClick={() => void load()}><RefreshCw size={16}/>Actualizar</button></header>
     {error && <div className="alert danger">{error}</div>}{message && <div className="alert success">{message}</div>}
     {loading ? <LoadingState label="Consultando solicitudes…"/> : requests.length ? <div className="data-surface"><table className="data-table"><thead><tr><th>Negocio y usuario</th><th>Contacto</th><th>Solicitud</th><th>Código</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>{requests.map((recovery) => <tr key={recovery.id}>
       <td data-label="Negocio y usuario"><strong>{recovery.business?.name ?? "—"}</strong><small className="block">{recovery.user?.name ?? "—"}</small></td>
