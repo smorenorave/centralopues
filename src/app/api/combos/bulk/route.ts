@@ -9,6 +9,7 @@ export async function POST(request: Request) {
   try {
     const session = await requireSession();
     const { combos } = comboBulkSchema.parse(await request.json());
+    if (combos.some(c => c.sessionPack)) throw new AppError("Configura los bonos de sesiones individualmente desde Promociones.", 422);
     const productIds = [...new Set(combos.flatMap((combo) => combo.items.map((item) => item.productId)))];
     const variantIds = [...new Set(combos.flatMap((combo) => combo.items.flatMap((item) => item.variantId ? [item.variantId] : [])))];
     const [products, variants] = await Promise.all([

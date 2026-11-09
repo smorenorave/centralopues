@@ -31,10 +31,14 @@
   "include": [
     "**/*.ts",
     "**/*.tsx",
+    ".next-clinical-test/types/**/*.ts",
+    ".next-demo-share/types/**/*.ts",
     ".next-dev-variant/types/**/*.ts",
     ".next-landing-release/types/**/*.ts",
+    ".next-landing-shop-release/types/**/*.ts",
     ".next-landing-ux-check/types/**/*.ts",
     ".next-landing-validation/types/**/*.ts",
+    ".next-local/types/**/*.ts",
     ".next-production-v2/types/**/*.ts",
     ".next-production/types/**/*.ts",
     ".next-validation/types/**/*.ts",
@@ -42,7 +46,7 @@
     ".next-venta-libre-release/types/**/*.ts",
     ".next/types/**/*.ts",
     "next-env.d.ts",
-    ".next-landing-shop-release/types/**/*.ts"
+    ".next-amorami-release-check/types/**/*.ts"
   ],
   "exclude": [
     ".deploy",

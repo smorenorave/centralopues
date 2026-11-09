@@ -58,4 +58,6 @@ El controlador instalado es una copia estable del script. Para actualizar la ló
     Start-ScheduledTask -TaskName Centralopues-Repository-Sync
 
 ## Verificación
+
+`npm test` ejecuta las pruebas sin base de datos: el servidor las corre antes de aplicar migraciones y no debe usar el esquema candidato contra la base activa. Para verificar también concurrencia, cola y aislamiento en una base de pruebas ya migrada, ejecuta `npm run test:all`; `npm run test:database` ejecuta solo esas pruebas y carga `.env`.
 tests/server-deploy.test.ps1 valida sintaxis de los scripts y decisiones sobre cambios locales, divergencias, versiones nuevas y commits ya aplicados. La activación real requiere la consola que tiene acceso al daemon de PM2; no se considera activa solo por existir estos archivos.

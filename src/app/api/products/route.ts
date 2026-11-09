@@ -1,3 +1,4 @@
+import { saveServiceDocuments } from "@/lib/service-documents";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -6,6 +7,7 @@ import { serializeProduct } from "@/lib/serializers";
 import { productSchema } from "@/lib/validators";
 import { writeAudit } from "@/lib/audit";
 import { allocateNextSku } from "@/lib/skus";
+import { allowedSaleTypes } from "@/lib/business-preferences";
 
 const productInclude = {
   promotionLinks: { include: { promotion: true } },
@@ -16,19 +18,22 @@ const productInclude = {
 export async function GET(request: NextRequest) {
   try {
     const session = await requireSession();
+    const business = await db.business.findUniqueOrThrow({ where: { id: session.businessId }, select: { businessMode: true } });
+    const allowed = [...allowedSaleTypes(business.businessMode), ...(business.businessMode !== "SERVICES" ? ["INPUT"] : [])];
     const search = request.nextUrl.searchParams.get("search")?.trim();
     const type = request.nextUrl.searchParams.get("type");
     const sellable = request.nextUrl.searchParams.get("sellable") === "true";
     const catalog = request.nextUrl.searchParams.get("catalog") === "true";
     const includeInactive = request.nextUrl.searchParams.get("inactive") === "true";
     if (type && !["PRODUCT", "SERVICE", "INPUT"].includes(type)) throw new AppError("Tipo de referencia inválido.", 422);
+    if (type && !allowed.includes(type)) return NextResponse.json([]);
     const products = await db.product.findMany({
       where: {
         businessId: session.businessId,
         ...(includeInactive ? {} : { active: true }),
-        ...(type ? { type } : sellable ? { type: { in: ["PRODUCT", "SERVICE"] } } : {}),
+        ...(type ? { type } : { type: { in: sellable ? allowedSaleTypes(business.businessMode) : allowed } }),
         ...(sellable ? { OR: [{ type: "SERVICE" as const }, { showInSales: true }] } : {}),
-        ...(catalog ? { type: "PRODUCT", showInCatalog: true } : {}),
+        ...(catalog ? { type: { in: allowedSaleTypes(business.businessMode) }, showInCatalog: true } : {}),
         ...(search ? { AND: [{ OR: [{ name: { contains: search } }, { sku: { contains: search } }, { barcode: { contains: search } }, { category: { contains: search } }, { brand: { contains: search } }, { productVariants: { some: { active: true, OR: [{ sku: { contains: search } }, { barcode: { contains: search } }, { name: { contains: search } }, { attributesJson: { contains: search } }] } } }] }] } : {}),
       },
       include: productInclude,
@@ -50,8 +55,12 @@ export async function GET(request: NextRequest) {
 export async function POST(request: Request) {
   try {
     const session = await requireSession();
-    const input = productSchema.parse(await request.json());
+    const raw = await request.json();
+    const input = productSchema.parse(raw);
+    const business = await db.business.findUniqueOrThrow({ where: { id: session.businessId }, select: { businessMode: true } });
+    if ((input.type === "SERVICE" && business.businessMode === "PRODUCTS") || (input.type !== "SERVICE" && business.businessMode === "SERVICES")) throw new AppError("Ese tipo de referencia está desactivado en la modalidad del negocio.", 422);
     const product = await db.$transaction(async (tx) => {
+      if (raw.consentRequirements !== undefined) await tx.$queryRaw`SELECT id FROM Business WHERE id = ${session.businessId} FOR UPDATE`;
       const sku = await allocateNextSku(tx, session.businessId);
       const inputIds = [...new Set(input.inputs.map((item) => item.inputId))];
       if (inputIds.length !== input.inputs.length) throw new AppError("Un insumo no puede repetirse en la receta.", 422);
@@ -79,6 +88,7 @@ export async function POST(request: Request) {
         await tx.inventoryMovement.create({ data: { businessId: session.businessId, productId: created.id, userId: session.userId, type: "INITIAL", quantity: input.stock, stockBefore: 0, stockAfter: input.stock, unitCost: input.cost, note: "Inventario inicial" } });
       }
       await writeAudit(tx, { businessId: session.businessId, userId: session.userId, action: "CREATE", entity: input.type, entityId: created.id, summary: `Creó ${created.name}` });
+      if (raw.consentRequirements !== undefined) await saveServiceDocuments(tx, session, created.id, raw.consentRequirements);
       return tx.product.findUniqueOrThrow({ where: { id: created.id }, include: productInclude });
     });
     return NextResponse.json(serializeProduct(product), { status: 201 });

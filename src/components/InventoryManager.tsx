@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Archive, Boxes, Edit3, History, PackageOpen, Plus, Search, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import { fetchJson, jsonRequest } from "@/lib/client";
-import { formatMoney } from "@/lib/money";
+import { useBusinessMoney } from "./useBusinessMoney";
 import { EmptyState } from "./EmptyState";
 import { LoadingState } from "./LoadingState";
 import { Modal } from "./Modal";
@@ -16,6 +16,7 @@ type ProductForm = { sku: string; name: string; type: "PRODUCT" | "SERVICE"; cat
 const emptyProduct: ProductForm = { sku: "", name: "", type: "PRODUCT", category: "", unit: "unidad", cost: 0, price: 0, stock: 0, minStock: 0 };
 
 export function InventoryManager() {
+  const formatMoney = useBusinessMoney();
   const [products, setProducts] = useState<Product[]>([]); const [suppliers, setSuppliers] = useState<Supplier[]>([]); const [movements, setMovements] = useState<Movement[]>([]); const [loading, setLoading] = useState(true); const [search, setSearch] = useState(""); const [filter, setFilter] = useState("ALL"); const [formOpen, setFormOpen] = useState(false); const [stockOpen, setStockOpen] = useState(false); const [historyOpen, setHistoryOpen] = useState(false); const [selected, setSelected] = useState<Product | null>(null); const [form, setForm] = useState(emptyProduct); const [stockForm, setStockForm] = useState({ type: "IN", quantity: 1, note: "", unitCost: 0, supplierId: "" }); const [message, setMessage] = useState(""); const [saving, setSaving] = useState(false);
   const load = useCallback(async () => { setLoading(true); try { const [productData, supplierData] = await Promise.all([fetchJson<Product[]>("/api/products"), fetchJson<Supplier[]>("/api/suppliers")]); setProducts(productData); setSuppliers(supplierData); } catch (error) { setMessage(error instanceof Error ? error.message : "Error al cargar"); } finally { setLoading(false); } }, []);
   useEffect(() => { void load(); }, [load]);
@@ -30,7 +31,7 @@ export function InventoryManager() {
   async function archive(product: Product) { if (!confirm(`¿Archivar ${product.name}? Su historial se conservará.`)) return; try { await fetchJson(`/api/products/${product.id}`, jsonRequest("DELETE")); await load(); } catch (error) { setMessage(error instanceof Error ? error.message : "Error al archivar"); } }
   if (loading) return <LoadingState label="Cargando inventario…"/>;
   return <>
-    <PageHeader eyebrow="Inventario" title="Productos y servicios" description="Controla existencias, precios, costos y movimientos desde una vista clara." actions={<button className="button primary" onClick={newProduct}><Plus size={18}/>Nuevo producto</button>}/>
+    <PageHeader eyebrow="Inventario" title="Productos y servicios" description="Existencias, precios y movimientos." actions={<button className="button primary" onClick={newProduct}><Plus size={18}/>Nuevo producto</button>}/>
     {message && !formOpen && !stockOpen && <div className="alert danger">{message}</div>}
     <section className="summary-strip"><div><Boxes size={20}/><span><strong>{products.length}</strong> referencias activas</span></div><div className={lowCount ? "warning-text" : ""}><TriangleAlert size={20}/><span><strong>{lowCount}</strong> por reponer</span></div><div><PackageOpen size={20}/><span><strong>{products.filter((p) => p.type === "SERVICE").length}</strong> servicios</span></div></section>
     <section className="toolbar"><label className="search-box"><Search size={18}/><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por nombre, SKU o categoría…"/></label><div className="filter-tabs" aria-label="Filtrar inventario">{[["ALL","Todos"],["PRODUCT","Productos"],["SERVICE","Servicios"],["LOW","Stock bajo"]].map(([value,label]) => <button key={value} className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>{label}</button>)}</div></section>

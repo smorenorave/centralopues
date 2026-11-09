@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarDays, Edit3, Plus, ReceiptText, RefreshCw, Search, Trash2, WalletCards } from "lucide-react";
 import { fetchJson, jsonRequest } from "@/lib/client";
-import { formatMoney } from "@/lib/money";
+import { useBusinessMoney } from "./useBusinessMoney";
 import { EmptyState } from "./EmptyState";
 import { LoadingState } from "./LoadingState";
 import { Modal } from "./Modal";
@@ -19,6 +19,7 @@ const categories = ["Arriendo", "Servicios públicos", "Internet", "Nómina", "T
 const paymentLabels: Record<string, string> = { CASH: "Efectivo", TRANSFER: "Transferencia", CARD: "Tarjeta", CREDIT: "Crédito", OTHER: "Otro" };
 
 export function ExpensesManager() {
+  const formatMoney = useBusinessMoney();
   const [expenses, setExpenses] = useState<Expense[]>([]); const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(true); const [search, setSearch] = useState(""); const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<Expense | null>(null); const [form, setForm] = useState<ExpenseForm>(emptyForm());
@@ -33,7 +34,7 @@ export function ExpensesManager() {
   async function remove(expense: Expense) { if (!confirm(`¿Eliminar el gasto “${expense.description}”? El registro se archivará.`)) return; try { await fetchJson(`/api/expenses/${expense.id}`, jsonRequest("DELETE")); await load(); } catch (error) { setMessage(error instanceof Error ? error.message : "Error al eliminar"); } }
   if (loading) return <LoadingState label="Cargando gastos…"/>;
   return <>
-    <PageHeader eyebrow="Finanzas" title="Gastos" description="Registra costos operativos únicos o recurrentes sin mezclarlos con el costo directo de cada venta." actions={<div className="page-button-group"><ImportXmlLink type="EXPENSE"/><button className="button primary" onClick={create}><Plus size={18}/>Nuevo gasto</button></div>}/>
+    <PageHeader eyebrow="Finanzas" title="Gastos" description="Gastos operativos únicos y recurrentes." actions={<div className="page-button-group"><ImportXmlLink type="EXPENSE"/><button className="button primary" onClick={create}><Plus size={18}/>Nuevo gasto</button></div>}/>
     {message && !open && <div className="alert danger">{message}</div>}
     <section className="summary-strip"><div><WalletCards size={20}/><span><strong>{formatMoney(monthTotal)}</strong> este mes</span></div><div><ReceiptText size={20}/><span><strong>{expenses.length}</strong> gastos activos</span></div><div><RefreshCw size={20}/><span><strong>{expenses.filter((expense) => expense.recurring).length}</strong> recurrentes</span></div></section>
     <section className="toolbar"><label className="search-box"><Search size={18}/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar gasto, categoría o proveedor…"/></label></section>

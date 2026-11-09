@@ -1,3 +1,4 @@
+import { saveServiceDocuments } from "@/lib/service-documents";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -27,10 +28,14 @@ export async function PATCH(request: Request, context: Context) {
   try {
     const session = await requireSession();
     const { id } = await context.params;
-    const input = productSchema.parse(await request.json());
+    const raw = await request.json();
+    const input = productSchema.parse(raw);
     const existing = await db.product.findFirst({ where: { id, businessId: session.businessId, active: true } });
     if (!existing) throw new AppError("Referencia no encontrada.", 404, "NOT_FOUND");
+    const business = await db.business.findUniqueOrThrow({ where: { id: session.businessId }, select: { businessMode: true } });
+    if ((input.type === "SERVICE" && business.businessMode === "PRODUCTS") || (input.type !== "SERVICE" && business.businessMode === "SERVICES")) throw new AppError("Ese tipo de referencia está desactivado en la modalidad del negocio.", 422);
     const product = await db.$transaction(async (tx) => {
+      if (raw.consentRequirements !== undefined) await tx.$queryRaw`SELECT id FROM Business WHERE id = ${session.businessId} FOR UPDATE`;
       const inputIds = [...new Set(input.inputs.map((item) => item.inputId))];
       if (inputIds.includes(id)) throw new AppError("Un producto no puede consumirse a sí mismo.", 422);
       if (inputIds.length !== input.inputs.length) throw new AppError("Un insumo no puede repetirse en la receta.", 422);
@@ -61,6 +66,7 @@ export async function PATCH(request: Request, context: Context) {
         await tx.inventoryMovement.create({ data: { businessId: session.businessId, productId: id, userId: session.userId, type: "ADJUSTMENT", quantity: nextStock - beforeStock, stockBefore: beforeStock, stockAfter: nextStock, unitCost: input.cost, note: "Ajuste desde edición de referencia" } });
       }
       await writeAudit(tx, { businessId: session.businessId, userId: session.userId, action: "UPDATE", entity: input.type, entityId: id, summary: `Actualizó ${updated.name}`, data: { stockBefore: beforeStock, stockAfter: nextStock } });
+      if (raw.consentRequirements !== undefined) await saveServiceDocuments(tx, session, id, raw.consentRequirements);
       return tx.product.findUniqueOrThrow({ where: { id }, include: productInclude });
     });
     return NextResponse.json(serializeProduct(product));

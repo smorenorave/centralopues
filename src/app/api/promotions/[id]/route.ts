@@ -19,7 +19,7 @@ export async function PATCH(request: Request, context: Context) {
     if (!existing) throw new AppError("Promoción no encontrada.", 404, "NOT_FOUND");
     const productIds = [...new Set(input.productIds)];
     const variantIds = [...new Set(input.variantIds)];
-    const count = await db.product.count({ where: { id: { in: productIds }, businessId: session.businessId, active: true, type: "PRODUCT" } });
+    const count = await db.product.count({ where: { id: { in: productIds }, businessId: session.businessId, active: true, type: { in: ["PRODUCT", "SERVICE"] } } });
     if (count !== productIds.length) throw new AppError("Uno de los productos no pertenece al negocio.", 422);
     if (await db.productVariant.count({ where: { id: { in: variantIds }, businessId: session.businessId, active: true } }) !== variantIds.length) throw new AppError("Una de las variantes no pertenece al negocio.", 422);
     const record = await db.$transaction(async (tx) => {
