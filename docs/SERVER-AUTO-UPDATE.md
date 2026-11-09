@@ -1,7 +1,7 @@
 # Actualización automática del servidor Windows
 
 ## Qué hace
-La tarea de Windows CentraloPues-Actualizar revisa origin/main cada cinco minutos y al iniciar sesión. Usa las credenciales Git existentes de la cuenta del servidor; no necesita webhook ni GitHub Actions.
+La tarea de Windows Centralopues-Repository-Sync revisa origin/main cada tres minutos y al iniciar sesión. Usa las credenciales Git existentes de la cuenta del servidor; no necesita webhook ni GitHub Actions.
 
 Descarga el commit en .deploy/releases, instala dependencias desde el lockfile, genera Prisma y compila panel y storefront sin detener la versión activa. Comparte storage con la carpeta original mediante una unión de directorios; copia los archivos de entorno locales a cada versión. No descarga bases de datos desde GitHub.
 
@@ -40,7 +40,7 @@ La instalación comprueba acceso a GitHub, rama limpia y PM2 antes de registrar 
 La tarea funciona mientras esa cuenta mantiene sesión iniciada, incluso con la pantalla bloqueada. Para ejecución tras reiniciar, inicia sesión en esa cuenta. No se ha configurado inicio de sesión automático ni ejecución con credenciales almacenadas.
 
 ## Uso diario
-Edita y sube los cambios a main desde tu equipo de trabajo. El servidor los detectará en unos cinco minutos; la instalación y compilación tardan adicionalmente. No edites las carpetas .deploy/releases.
+Edita y sube los cambios a main desde tu equipo de trabajo. El servidor los detectará en unos tres minutos; la instalación y compilación tardan adicionalmente. No edites las carpetas .deploy/releases.
 
 .deploy/state.json identifica el commit activo. .deploy/rollback.json contiene la configuración anterior de PM2 y puede incluir variables privadas: nunca publiques .deploy, .env, storage ni backups. Las versiones anteriores se conservan; revisa el espacio en disco periódicamente. No borres recursivamente una versión sin retirar primero su unión storage.
 
@@ -50,12 +50,12 @@ El controlador instalado es una copia estable del script. Para actualizar la ló
 
 ## Revisar, pausar o ejecutar
 
-    Get-ScheduledTask -TaskName CentraloPues-Actualizar
-    Get-ScheduledTaskInfo -TaskName CentraloPues-Actualizar
+    Get-ScheduledTask -TaskName Centralopues-Repository-Sync
+    Get-ScheduledTaskInfo -TaskName Centralopues-Repository-Sync
     Get-Content (Get-ChildItem .deploy\logs -Filter *.log | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName -Tail 40
-    Disable-ScheduledTask -TaskName CentraloPues-Actualizar
-    Enable-ScheduledTask -TaskName CentraloPues-Actualizar
-    Start-ScheduledTask -TaskName CentraloPues-Actualizar
+    Disable-ScheduledTask -TaskName Centralopues-Repository-Sync
+    Enable-ScheduledTask -TaskName Centralopues-Repository-Sync
+    Start-ScheduledTask -TaskName Centralopues-Repository-Sync
 
 ## Verificación
 tests/server-deploy.test.ps1 valida sintaxis de los scripts y decisiones sobre cambios locales, divergencias, versiones nuevas y commits ya aplicados. La activación real requiere la consola que tiene acceso al daemon de PM2; no se considera activa solo por existir estos archivos.
