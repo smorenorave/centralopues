@@ -28,3 +28,11 @@ test("la plantilla de productos agrupa varias filas como variantes del mismo pad
   assert.equal(variants[0].stock, "5");
   assert.equal(variants[1].name, "Roja S");
 });
+
+test("una carga CSV admite diez mil clientes y rechaza una fila adicional", () => {
+  const header = "nombre,telefono,correo,documento,notas";
+  const rows = Array.from({ length: 10_000 }, (_, i) => `Cliente ${i},,,${i},`);
+  const csv = [header, ...rows].join("\n");
+  assert.equal(parseCsvRows("CUSTOMER", csv).length, 10_000);
+  assert.throws(() => parseCsvRows("CUSTOMER", csv + "\nOtro,,,10000,"), /10\.000/);
+});

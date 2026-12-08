@@ -53,7 +53,7 @@ export function parseXmlRows(type: ImportType, xml: string) {
     return row;
   });
   if (!rows.length) throw new AppError(`El XML no contiene registros <${definition.row}>.`, 422, "EMPTY_XML");
-  if (rows.length > 1000) throw new AppError("El máximo es 1.000 registros por importación.", 422, "TOO_MANY_RECORDS");
+  if (rows.length > 10_000) throw new AppError("El máximo es 10.000 registros por importación.", 422, "TOO_MANY_RECORDS");
   return rows;
 }
 

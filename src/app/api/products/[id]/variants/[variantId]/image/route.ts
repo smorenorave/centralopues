@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -8,7 +9,7 @@ import { readTenantMedia, removeTenantMedia, storePendingImage } from "@/lib/med
 export const runtime = "nodejs";
 type Context = { params: Promise<{ id: string; variantId: string }> };
 
-export async function GET(_: Request, context: Context) {
+async function handleGET(_: Request, context: Context) {
   try {
     const session = await requireSession(); const { id, variantId } = await context.params;
     const variant = await db.productVariant.findFirst({ where: { id: variantId, productId: id, businessId: session.businessId }, select: { imagePath: true } });
@@ -18,7 +19,7 @@ export async function GET(_: Request, context: Context) {
   } catch (error) { return apiError(error); }
 }
 
-export async function POST(request: Request, context: Context) {
+async function handlePOST(request: Request, context: Context) {
   let sourcePath: string | null = null; let businessId: string | null = null;
   try {
     const session = await requireSession(); businessId = session.businessId; const { id, variantId } = await context.params;
@@ -38,13 +39,17 @@ export async function POST(request: Request, context: Context) {
   } catch (error) { if (sourcePath && businessId) await removeTenantMedia(businessId, sourcePath); return apiError(error); }
 }
 
-export async function DELETE(_: Request, context: Context) {
+async function handleDELETE(_: Request, context: Context) {
   try {
     const session = await requireSession(); const { id, variantId } = await context.params;
     const variant = await db.productVariant.findFirst({ where: { id: variantId, productId: id, businessId: session.businessId, active: true }, select: { imagePath: true } });
     if (!variant) throw new AppError("Variante no encontrada.", 404, "NOT_FOUND");
-    await db.productVariant.update({ where: { id: variantId }, data: { imagePath: null, imageRevision: { increment: 1 } } });
+    await db.$transaction(tx=>tx.productVariant.update({ where: { id: variantId }, data: { imagePath: null, imageRevision: { increment: 1 } } }));
     await removeTenantMedia(session.businessId, variant.imagePath);
     return NextResponse.json({ ok: true });
   } catch (error) { return apiError(error); }
 }
+
+export const GET = withAuthorization("/api/products/[id]/variants/[variantId]/image", "GET", handleGET);
+export const POST = withAuthorization("/api/products/[id]/variants/[variantId]/image", "POST", handlePOST);
+export const DELETE = withAuthorization("/api/products/[id]/variants/[variantId]/image", "DELETE", handleDELETE);

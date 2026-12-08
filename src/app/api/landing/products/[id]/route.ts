@@ -1,9 +1,10 @@
+import { withAuthorization } from "@/lib/authorization";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { writeAudit } from "@/lib/audit";
 import { landingProductSchema } from "@/lib/landing-validation";
 import { landingError, landingJson, requireLandingAdmin } from "@/lib/landing";
-export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
+async function handlePATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = await requireLandingAdmin(); const { id } = await params;
     const input = landingProductSchema.parse(await request.json());
@@ -18,3 +19,5 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return landingJson({ ok: true });
   } catch (error) { return landingError(error); }
 }
+
+export const PATCH = withAuthorization("/api/landing/products/[id]", "PATCH", handlePATCH);

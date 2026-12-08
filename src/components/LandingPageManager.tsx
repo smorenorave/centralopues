@@ -1,4 +1,5 @@
 "use client";
+import { AccessControl } from "./AccessControl";
 import { useEffect, useState, type FormEvent } from "react";
 import { Save, ExternalLink, Plus, Trash2 } from "lucide-react";
 import { fetchJson, jsonRequest } from "@/lib/client";
@@ -103,7 +104,7 @@ function ProductEditor({ product }: { product: LandingEditorProduct }) {
         <input aria-label={"Valor del atributo " + (index + 1)} required maxLength={300} placeholder="Valor" value={attribute.value} onChange={(e) => setForm({ ...form, attributes: form.attributes.map((a, i) => i === index ? { ...a, value: e.target.value } : a) })}/>
         <button type="button" className="icon-button" aria-label={"Eliminar atributo " + (index + 1)} onClick={() => setForm({ ...form, attributes: form.attributes.filter((_, i) => i !== index) })}><Trash2 size={16}/></button>
       </div>)}<button type="button" className="button secondary" disabled={form.attributes.length >= 30} onClick={() => setForm({ ...form, attributes: [...form.attributes, { name: "", value: "" }] })}><Plus size={15}/>Agregar atributo</button></div>
-      <div><strong>Imágenes adicionales</strong><p>Recomendado: 1200 × 1200 px, fondo limpio y el producto completo. Las fotos se muestran en un marco cuadrado sin recortarlas. JPG, PNG o WebP; máximo 5 MB y 8 imágenes adicionales.</p><div className="landing-editor-images">{form.images.map((image) => <div key={image.id}><ProductImage src={image.url} name={product.name}/><button type="button" className="button secondary" onClick={() => remove(image.id)}>Eliminar</button></div>)}</div>
+      <div><strong>Imágenes adicionales</strong><p>Recomendado: 1200 × 1200 px, fondo limpio y el producto completo. Las fotos se muestran en un marco cuadrado sin recortarlas. JPG, PNG o WebP; máximo 5 MB y 8 imágenes adicionales.</p><div className="landing-editor-images">{form.images.map((image) => <div key={image.id}><ProductImage src={image.url} name={product.name}/><AccessControl permission="landing.delete"><button type="button" className="button secondary" onClick={() => remove(image.id)}>Eliminar</button></AccessControl></div>)}</div>
         <input aria-label={"Agregar imagen a " + product.name} type="file" accept="image/jpeg,image/png,image/webp" disabled={form.images.length >= 8} onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }}/>
       </div>
       <button className="button primary" type="submit"><Save size={16}/>{busy ? "Guardando…" : "Guardar producto"}</button>

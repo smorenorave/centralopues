@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import {NextRequest,NextResponse} from 'next/server';
 import {z} from 'zod';
 import {requireSession} from '@/lib/auth';
@@ -11,13 +12,13 @@ const command=z.discriminatedUnion('action',[
  z.object({action:z.literal('HOLD'),customerId:z.string().min(1),active:z.boolean()}),
  z.object({action:z.literal('PURGE'),customerId:z.string().min(1),confirmation:z.literal('ELIMINAR DOCUMENTACIÓN CLÍNICA')})
 ]);
-export async function GET(request:NextRequest){try{
+async function handleGET(request:NextRequest){try{
  const s=await requireSession();if(s.role!=='ADMIN')throw new AppError('Solo administración.',403);
  const customerId=request.nextUrl.searchParams.get('customerId');
  if(customerId){await clinicalPermission(s,'canRead');await clinicalAudit(db,s,'RETENTION_REVIEW',customerId);return NextResponse.json(await retentionStatus(db,s.businessId,customerId),{headers:{'Cache-Control':'no-store, private'}});}
  return NextResponse.json(await db.clinicalGovernance.findUnique({where:{businessId:s.businessId}}),{headers:{'Cache-Control':'no-store, private'}});
 }catch(e){return apiError(e);}}
-export async function POST(request:NextRequest){try{
+async function handlePOST(request:NextRequest){try{
  const s=await requireSession();if(s.role!=='ADMIN')throw new AppError('Solo administración.',403);
  const origin=request.headers.get('origin');if(origin&&new URL(origin).host!==request.headers.get('host'))throw new AppError('Origen no permitido.',403);
  const input=command.parse(await request.json());
@@ -45,3 +46,6 @@ export async function POST(request:NextRequest){try{
   return {ok:true,backupNotice:'La eliminación debe propagarse a las copias conforme a su ciclo de conservación. Los datos comerciales se conservan según su política propia.'};
  }));
 }catch(e){return apiError(e);}}
+
+export const GET = withAuthorization("/api/clinical/retention", "GET", handleGET);
+export const POST = withAuthorization("/api/clinical/retention", "POST", handlePOST);

@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
@@ -7,7 +8,7 @@ import { comboInclude, serializeCombo } from "@/lib/combos";
 import { comboSchema } from "@/lib/validators";
 import { allowedSaleTypes } from "@/lib/business-preferences";
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const session = await requireSession(); const activeCatalog = request.nextUrl.searchParams.get("catalog") === "true";
     const business = await db.business.findUniqueOrThrow({ where: { id: session.businessId } });
@@ -16,7 +17,7 @@ export async function GET(request: NextRequest) {
   } catch (error) { return apiError(error); }
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   try {
     const session = await requireSession(); const input = comboSchema.parse(await request.json()); const productIds = [...new Set(input.items.map((item) => item.productId))]; const variantIds = [...new Set(input.items.flatMap((item) => item.variantId ? [item.variantId] : []))];
     const [products, variants] = await Promise.all([
@@ -36,3 +37,6 @@ export async function POST(request: Request) {
     return NextResponse.json(serializeCombo(record), { status: 201 });
   } catch (error) { return apiError(error); }
 }
+
+export const GET = withAuthorization("/api/combos", "GET", handleGET);
+export const POST = withAuthorization("/api/combos", "POST", handlePOST);

@@ -1,0 +1,15 @@
+"use client";
+import {useEffect,useState} from "react";
+import {useBusinessPreferences} from "./BusinessPreferences";
+import {can} from "@/lib/access-policy";
+import {fetchJson,jsonRequest} from "@/lib/client";
+type Customer={id?:string;name:string;phone:string|null;email:string|null;document:string|null};
+export function BasicCustomersManager(){
+ const prefs=useBusinessPreferences();const [rows,setRows]=useState<Customer[]>([]),[query,setQuery]=useState(""),[draft,setDraft]=useState<Customer>(),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+ async function load(){setRows(await fetchJson<Customer[]>(`/api/customers?search=${encodeURIComponent(query)}`));}
+ useEffect(()=>{fetchJson<Customer[]>("/api/customers").then(setRows).catch(e=>setError(e.message));},[]);
+ async function save(){if(!draft)return;setBusy(true);setError("");try{const {id,...body}=draft;await fetchJson(id?`/api/customers/${id}`:"/api/customers",jsonRequest(id?"PATCH":"POST",body));setDraft(undefined);await load();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
+ return <div className="stack"><h1>Clientes</h1><p>Datos de contacto autorizados para tu trabajo.</p>{error&&<p className="alert danger" role="alert">{error}</p>}<form className="toolbar" onSubmit={e=>{e.preventDefault();load().catch(e=>setError(e.message));}}><label className="field"><span>Buscar</span><input value={query} onChange={e=>setQuery(e.target.value)}/></label><button className="button">Buscar</button></form>{can(prefs,"customers.create")&&<button className="button primary" onClick={()=>setDraft({name:"",phone:"",email:"",document:""})}>Nuevo cliente</button>}
+ <div className="table-wrap"><table><thead><tr><th>Nombre</th><th>Teléfono</th><th>Correo</th><th>Documento</th><th>Acciones</th></tr></thead><tbody>{rows.map(c=><tr key={c.id}><td>{c.name}</td><td>{c.phone}</td><td>{c.email}</td><td>{c.document}</td><td>{can(prefs,"customers.update")&&<button className="button" onClick={()=>setDraft(c)}>Editar</button>}{can(prefs,"customers.delete")&&<button className="button" disabled={busy} onClick={async()=>{if(!confirm("¿Archivar este cliente?"))return;setBusy(true);try{await fetchJson(`/api/customers/${c.id}`,jsonRequest("DELETE"));await load();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>Archivar</button>}</td></tr>)}</tbody></table></div>
+ {draft&&<form className="panel form-grid" onSubmit={e=>{e.preventDefault();void save();}}><h2>{draft.id?"Editar cliente":"Nuevo cliente"}</h2>{(["name","phone","email","document"] as const).map(k=><label className="field" key={k}><span>{{name:"Nombre",phone:"Teléfono",email:"Correo",document:"Documento"}[k]}</span><input type={k==="email"?"email":"text"} required={k==="name"} value={draft[k]??""} onChange={e=>setDraft({...draft,[k]:e.target.value})}/></label>)}<button className="button primary" disabled={busy}>Guardar</button><button className="button" type="button" onClick={()=>setDraft(undefined)}>Cancelar</button></form>}</div>;
+}

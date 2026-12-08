@@ -1,3 +1,4 @@
+import { assertPermission, withAuthorization } from "@/lib/authorization";
 import { saveServiceDocuments } from "@/lib/service-documents";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
@@ -15,7 +16,7 @@ const productInclude = {
   productVariants: { where: { active: true }, include: { promotionLinks: { include: { promotion: true } }, recipeInputs: { include: { input: { select: { id: true, name: true, sku: true, unit: true } } } } }, orderBy: { createdAt: "asc" as const } },
 } as const;
 
-export async function GET(_: Request, context: Context) {
+async function handleGET(_: Request, context: Context) {
   try {
     const session = await requireSession(); const { id } = await context.params;
     const product = await db.product.findFirst({ where: { id, businessId: session.businessId }, include: productInclude });
@@ -24,7 +25,7 @@ export async function GET(_: Request, context: Context) {
   } catch (error) { return apiError(error); }
 }
 
-export async function PATCH(request: Request, context: Context) {
+async function handlePATCH(request: Request, context: Context) {
   try {
     const session = await requireSession();
     const { id } = await context.params;
@@ -48,6 +49,7 @@ export async function PATCH(request: Request, context: Context) {
       const nextTrackStock = !isService && input.trackStock;
       const nextStock = nextTrackStock ? input.stock : 0;
       const beforeStock = Number(existing.stock);
+      if(beforeStock!==nextStock) assertPermission(session,"inventory.update");
       const { inputs, ...data } = input;
       await tx.productInput.deleteMany({ where: { businessId: session.businessId, productId: id } });
       const updated = await tx.product.update({
@@ -75,7 +77,7 @@ export async function PATCH(request: Request, context: Context) {
   }
 }
 
-export async function DELETE(_: Request, context: Context) {
+async function handleDELETE(_: Request, context: Context) {
   try {
     const session = await requireSession();
     const { id } = await context.params;
@@ -93,3 +95,7 @@ export async function DELETE(_: Request, context: Context) {
     return apiError(error);
   }
 }
+
+export const GET = withAuthorization("/api/products/[id]", "GET", handleGET);
+export const PATCH = withAuthorization("/api/products/[id]", "PATCH", handlePATCH);
+export const DELETE = withAuthorization("/api/products/[id]", "DELETE", handleDELETE);

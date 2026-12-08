@@ -1,3 +1,5 @@
+import { customerWhere } from "@/lib/record-ownership";
+import { withAuthorization } from "@/lib/authorization";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -7,24 +9,24 @@ import { writeAudit } from "@/lib/audit";
 
 type Context = { params: Promise<{ id: string }> };
 
-export async function PATCH(request: Request, context: Context) {
+async function handlePATCH(request: Request, context: Context) {
   try {
-    const session = await requireSession(); const { id } = await context.params; const input = customerSchema.parse(await request.json());
-    const existing = await db.customer.findFirst({ where: { id, businessId: session.businessId, active: true } });
+    const session = await requireSession(); const { id } = await context.params; const raw=await request.json();const input = session.role==="ADMIN"?customerSchema.parse(raw):customerSchema.omit({notes:true}).strict().parse(raw);
+    const existing = await db.customer.findFirst({ where: { id, ...customerWhere(session), active: true } });
     if (!existing) throw new AppError("Cliente no encontrado.", 404, "NOT_FOUND");
     const customer = await db.$transaction(async (tx) => {
       const updated = await tx.customer.update({ where: { id }, data: input });
       await writeAudit(tx, { businessId: session.businessId, userId: session.userId, action: "UPDATE", entity: "CUSTOMER", entityId: id, summary: `Actualizó el cliente ${updated.name}` });
       return updated;
     });
-    return NextResponse.json(customer);
+    return NextResponse.json(session.role==="ADMIN"?customer:{id:customer.id,name:customer.name,phone:customer.phone,email:customer.email,document:customer.document});
   } catch (error) { return apiError(error); }
 }
 
-export async function DELETE(_: Request, context: Context) {
+async function handleDELETE(_: Request, context: Context) {
   try {
     const session = await requireSession(); const { id } = await context.params;
-    const existing = await db.customer.findFirst({ where: { id, businessId: session.businessId, active: true } });
+    const existing = await db.customer.findFirst({ where: { id, ...customerWhere(session), active: true } });
     if (!existing) throw new AppError("Cliente no encontrado.", 404, "NOT_FOUND");
     await db.$transaction(async (tx) => {
       await tx.customer.update({ where: { id }, data: { active: false } });
@@ -33,3 +35,6 @@ export async function DELETE(_: Request, context: Context) {
     return NextResponse.json({ ok: true });
   } catch (error) { return apiError(error); }
 }
+
+export const PATCH = withAuthorization("/api/customers/[id]", "PATCH", handlePATCH);
+export const DELETE = withAuthorization("/api/customers/[id]", "DELETE", handleDELETE);

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { appointmentPriceSchema } from "./calendar-services";
 
 export const appointmentStates = { SCHEDULED: "Programada", IN_PROGRESS: "En curso", PAUSED: "Pausada", COMPLETED: "Finalizada", CANCELLED: "Cancelada", NO_SHOW: "No asistió", ARCHIVED: "Archivada" } as const;
 export type AppointmentState = keyof typeof appointmentStates;
@@ -11,7 +12,7 @@ export const appointmentSchema = z.object({
   customerId: z.string().min(1), localStart: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),
   space: z.number().int().min(1).max(100).nullable().default(null),
   notes: z.string().trim().max(2000).default(""), requestKey: z.string().min(8).max(100),
-  items: z.array(z.object({ productId: z.string().min(1), bondLineId: z.string().min(1).nullable().default(null), durationMinutes: z.number().int().min(5).max(720) })).min(1).max(20),
+  items: z.array(z.object({ productId: z.string().min(1), detail:z.string().trim().min(1).max(120).optional(), price: appointmentPriceSchema.optional(), bondLineId: z.string().min(1).nullable().default(null), durationMinutes: z.number().int().min(5).max(720) })).min(1).max(20),
 });
 export const hoursSchema = z.array(z.object({ day: z.number().int().min(0).max(6), start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), end: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) }).refine(v => v.end > v.start, "La hora final debe ser posterior a la inicial")).max(28);
 export function localTime(value: Date | string, timezone: string) {

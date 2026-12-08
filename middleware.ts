@@ -13,7 +13,8 @@ export async function middleware(request: NextRequest) {
   const session = await readSessionToken(request.cookies.get(SESSION_COOKIE)?.value);
   const isPublicAuth = ["/login", "/registro", "/recuperar-contrasena"].includes(request.nextUrl.pathname);
   if (!session && !isPublicAuth) return NextResponse.redirect(new URL("/login", request.url));
-  if (session && isPublicAuth) return NextResponse.redirect(new URL("/dashboard", request.url));
+  // Database validation happens on the server; an expired/revoked JWT must not
+  // cause a redirect loop back out of the login page.
   return NextResponse.next();
 }
 

@@ -23,7 +23,7 @@ export function CredentialsSettings() {
     event.preventDefault(); setSaving(true); setMessage(""); setError("");
     try {
       const updated = await fetchJson<Credentials>("/api/account/credentials", jsonRequest("PATCH", { email, currentPassword, newPassword, confirmPassword }));
-      setEmail(updated.email); setCurrentPassword(""); setNewPassword(""); setConfirmPassword(""); setMessage("Credenciales actualizadas correctamente.");
+      setEmail(updated.email); setCurrentPassword(""); setNewPassword(""); setConfirmPassword(""); setMessage("Credenciales actualizadas. Inicia sesión nuevamente."); window.location.href = "/login";
     } catch (caught) { setError(caught instanceof Error ? caught.message : "No se pudieron actualizar las credenciales."); }
     finally { setSaving(false); }
   }

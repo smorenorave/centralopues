@@ -16,6 +16,6 @@ const files = readdirSync(path.join(__dirname, "../tests"))
   .filter(file => mode === "all" || databaseTests.has(file) === (mode === "database"))
   .map(file => `tests/${file}`);
 const result = spawnSync(process.execPath, [path.join(__dirname, "run-tsx.cjs"),
-  ...(mode === "unit" ? [] : ["--env-file=.env"]), "--test", ...files], { stdio: "inherit" });
+  ...(mode === "unit" ? [] : ["--env-file=.env"]), "--test", "--test-concurrency=2", ...files], { stdio: "inherit" });
 if (result.error) throw result.error;
 process.exitCode = result.status ?? 1;

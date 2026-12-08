@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
@@ -14,7 +15,7 @@ function serialize<T extends { fixedPrice: unknown; discountPercent: unknown; st
   return { ...promotion, fixedPrice: promotion.fixedPrice == null ? null : Number(promotion.fixedPrice), discountPercent: promotion.discountPercent == null ? null : Number(promotion.discountPercent), effective: isScheduledActive(promotion), products: promotion.products.map((link) => ({ ...link.product, price: Number(link.product.price) })), variants: promotion.variants.map((link) => ({ id: link.variant.id, productId: link.variant.productId, sku: link.variant.sku, name: `${link.variant.product.name} · ${variantLabel(parseVariantAttributes(link.variant.attributesJson), link.variant.name)}` })) };
 }
 
-export async function GET() {
+async function handleGET() {
   try {
     const session = await requireSession();
     const records = await db.promotion.findMany({ where: { businessId: session.businessId }, include, orderBy: [{ active: "desc" }, { createdAt: "desc" }] });
@@ -22,7 +23,7 @@ export async function GET() {
   } catch (error) { return apiError(error); }
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   try {
     const session = await requireSession();
     const input = promotionSchema.parse(await request.json());
@@ -42,3 +43,6 @@ export async function POST(request: Request) {
     return NextResponse.json(serialize(record), { status: 201 });
   } catch (error) { return apiError(error); }
 }
+
+export const GET = withAuthorization("/api/promotions", "GET", handleGET);
+export const POST = withAuthorization("/api/promotions", "POST", handlePOST);

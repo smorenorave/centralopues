@@ -1,3 +1,4 @@
+import { assertPermission, withAuthorization } from "@/lib/authorization";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
@@ -12,13 +13,15 @@ const include = {
   recipeInputs: { include: { input: { select: { id: true, name: true, sku: true, unit: true } } } },
 } as const;
 
-export async function PATCH(request: Request, context: Context) {
+async function handlePATCH(request: Request, context: Context) {
   try {
     const session = await requireSession(); const { id, variantId } = await context.params; const input = productVariantSchema.parse(await request.json());
     const result = await db.$transaction(async (tx) => {
       const product = await tx.product.findFirst({ where: { id, businessId: session.businessId, active: true, type: "PRODUCT" }, include: { promotionLinks: { include: { promotion: true } }, recipeInputs: { include: { input: { select: { id: true, name: true, sku: true, unit: true } } } } } });
       const existing = await tx.productVariant.findFirst({ where: { id: variantId, productId: id, businessId: session.businessId } });
       if (!product || !existing) throw new AppError("Variante no encontrada.", 404, "NOT_FOUND");
+      if(Number(existing.stock)!==(input.trackStock?input.stock:0)) assertPermission(session,"inventory.update");
+      if(existing.active && !input.active) assertPermission(session,"catalog.delete");
       const attributes = normalizeVariantAttributes(input.attributes); const signature = variantAttributeSignature(attributes, input.name);
       if (await tx.productVariant.count({ where: { businessId: session.businessId, productId: id, attributeSignature: signature, id: { not: variantId } } })) throw new AppError("Ya existe una variante con esa combinación de atributos.", 409, "DUPLICATE_VARIANT");
       if (input.barcode && (await tx.product.count({ where: { businessId: session.businessId, barcode: input.barcode } }) || await tx.productVariant.count({ where: { businessId: session.businessId, barcode: input.barcode, id: { not: variantId } } }))) throw new AppError("El código de barras ya está asignado.", 409, "DUPLICATE_BARCODE");
@@ -38,7 +41,7 @@ export async function PATCH(request: Request, context: Context) {
   } catch (error) { return apiError(error); }
 }
 
-export async function DELETE(_: Request, context: Context) {
+async function handleDELETE(_: Request, context: Context) {
   try {
     const session = await requireSession(); const { id, variantId } = await context.params;
     const variant = await db.productVariant.findFirst({ where: { id: variantId, productId: id, businessId: session.businessId, active: true }, include: { product: { select: { name: true } } } });
@@ -47,3 +50,6 @@ export async function DELETE(_: Request, context: Context) {
     return NextResponse.json({ ok: true });
   } catch (error) { return apiError(error); }
 }
+
+export const PATCH = withAuthorization("/api/products/[id]/variants/[variantId]", "PATCH", handlePATCH);
+export const DELETE = withAuthorization("/api/products/[id]/variants/[variantId]", "DELETE", handleDELETE);

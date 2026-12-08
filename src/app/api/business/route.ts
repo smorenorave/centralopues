@@ -1,3 +1,4 @@
+import { assertPermission, withAuthorization } from "@/lib/authorization";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
@@ -12,7 +13,7 @@ function serializeBusiness<T extends { id: string; logoPath: string | null; upda
   return { ...business, appearanceJson: undefined, appearance: readAppearance(business.appearanceJson), logoPath: undefined, logoUrl: business.logoPath ? `/api/business/logo?v=${business.updatedAt.getTime()}` : null };
 }
 
-export async function GET() {
+async function handleGET() {
   try {
     const session = await requireSession();
     const business = await db.business.findFirst({ where: { id: session.businessId, active: true }, select: businessSelect });
@@ -23,10 +24,10 @@ export async function GET() {
   }
 }
 
-export async function PATCH(request: Request) {
+async function handlePATCH(request: Request) {
   try {
     const session = await requireSession();
-    if (session.role !== "ADMIN") throw new AppError("Solo un administrador puede cambiar la configuración.", 403, "FORBIDDEN");
+    assertPermission(session,"settings.update");
     const input = businessSchema.parse(await request.json());
     try { new Intl.DateTimeFormat("es", { timeZone: input.timezone }).format(); } catch { throw new AppError("La zona horaria no es válida.", 422); }
     const business = await db.$transaction(async (tx) => {
@@ -43,3 +44,6 @@ export async function PATCH(request: Request) {
     return apiError(error);
   }
 }
+
+export const GET = withAuthorization("/api/business", "GET", handleGET);
+export const PATCH = withAuthorization("/api/business", "PATCH", handlePATCH);

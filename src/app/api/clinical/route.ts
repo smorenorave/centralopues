@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -27,7 +28,7 @@ const command = z.discriminatedUnion("action", [
 function admin(role: string) { if (role !== "ADMIN") throw new AppError("Solo administración puede configurar documentos y permisos.", 403); }
 const privateHeaders = { "Cache-Control": "no-store, private", "X-Content-Type-Options": "nosniff" };
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const session = await requireSession(), q = request.nextUrl.searchParams, businessId = session.businessId;
     if (q.get("view") === "access") {
@@ -89,7 +90,7 @@ export async function GET(request: NextRequest) {
   } catch (e) { return apiError(e); }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const origin = request.headers.get("origin");
     if (origin && new URL(origin).host !== request.headers.get("host")) throw new AppError("Origen no permitido.", 403);
@@ -205,3 +206,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(result);
   } catch (e) { return apiError(e); }
 }
+
+export const GET = withAuthorization("/api/clinical", "GET", handleGET);
+export const POST = withAuthorization("/api/clinical", "POST", handlePOST);

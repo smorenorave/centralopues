@@ -109,7 +109,7 @@ export function parseCsvRows(type: ImportType, csv: string) {
   if (Buffer.byteLength(csv, "utf8") > 2 * 1024 * 1024) throw new AppError("El CSV no puede superar 2 MB.", 413, "IMPORT_TOO_LARGE");
   const matrix = parseCsvMatrix(csv);
   if (matrix.length < 2) throw new AppError("El CSV debe incluir encabezados y al menos una fila de datos.", 422, "EMPTY_CSV");
-  if (matrix.length - 1 > 1000) throw new AppError("El máximo es 1.000 filas por importación.", 422, "TOO_MANY_RECORDS");
+  if (matrix.length - 1 > 10_000) throw new AppError("El máximo es 10.000 filas por importación.", 422, "TOO_MANY_RECORDS");
   const headers = matrix[0].map((header) => header.trim().toLocaleLowerCase("es"));
   if (new Set(headers).size !== headers.length) throw new AppError("El CSV contiene encabezados repetidos.", 422, "DUPLICATE_CSV_HEADERS");
   const requiredHeaders = [...Object.keys(definitions[type].fields), ...(type === "PRODUCT" ? Object.keys(variantFields) : [])];

@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import path from "node:path";
 import PDFDocument from "pdfkit";
 import * as XLSX from "xlsx";
@@ -9,7 +10,7 @@ import { bankStatuses } from "@/lib/bank-core";
 import { readTenantMedia } from "@/lib/media";
 export const runtime = "nodejs";
 function safeCell(value: string) { return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value; }
-export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+async function handleGET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const session = await requireBankAdmin(), { id } = await context.params;
     const statement = await getStatement(db, session.businessId, id), format = request.nextUrl.searchParams.get("format");
@@ -68,3 +69,5 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     return new NextResponse(new Uint8Array(bytes), { headers: { ...privateHeaders, "Content-Type": mime, "Content-Disposition": `attachment; filename="conciliacion-${report.statement.periodStart}-${report.statement.periodEnd}.${format}"` } });
   } catch (error) { return apiError(error); }
 }
+
+export const GET = withAuthorization("/api/bank-statements/[id]/export", "GET", handleGET);

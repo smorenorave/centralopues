@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { readRegisterReceipt } from "@/lib/read-register-receipt";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -8,7 +9,7 @@ import { writeAudit } from "@/lib/audit";
 import { toCents } from "@/lib/money";
 import { dateKey } from "@/lib/bank-core";
 const schema = z.object({ requestKey:z.string().uuid().optional(), amount: z.number().positive().max(999999999999), paymentMethod: z.enum(["CASH", "CARD", "TRANSFER", "OTHER"]), reference: z.string().trim().max(120).nullable(), paidAt: z.iso.datetime() });
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+async function handlePOST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const session = await requireBankAdmin(), { id } = await context.params, input = schema.parse(await request.json());
     if (toCents(input.amount) !== input.amount * 100 && Math.abs(toCents(input.amount) - input.amount * 100) > .001) throw new AppError("Usa máximo dos decimales.", 422);
@@ -31,3 +32,5 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json(payment, { status: 201 });
   } catch (error) { return apiError(error); }
 }
+
+export const POST = withAuthorization("/api/sales/[id]/payments", "POST", handlePOST);

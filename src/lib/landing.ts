@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "./db";
+import { can } from "./access-policy";
 import { requireSession } from "./auth";
 import { apiError, AppError } from "./errors";
 import { getPromotionalPrice } from "./promotions";
@@ -16,7 +17,7 @@ export async function landingError(error: unknown) {
 }
 export async function requireLandingAdmin() {
   const session = await requireSession();
-  if (session.role !== "ADMIN") throw new AppError("Solo un administrador puede configurar la página.", 403, "FORBIDDEN");
+  if (!can(session,"landing.read")) throw new AppError("Solo un administrador puede configurar la página.", 403, "FORBIDDEN");
   return session;
 }
 export async function activeLanding(slug: string) {

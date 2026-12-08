@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextResponse } from "next/server";
 import { writeAudit } from "@/lib/audit";
 import { requireSession } from "@/lib/auth";
@@ -9,7 +10,7 @@ import { enqueueJob, processJobNow } from "@/lib/jobs";
 export const runtime = "nodejs";
 type Context = { params: Promise<{ id: string }> };
 
-export async function GET(_: Request, context: Context) {
+async function handleGET(_: Request, context: Context) {
   try {
     const session = await requireSession();
     const { id } = await context.params;
@@ -22,7 +23,7 @@ export async function GET(_: Request, context: Context) {
   } catch (error) { return apiError(error); }
 }
 
-export async function POST(request: Request, context: Context) {
+async function handlePOST(request: Request, context: Context) {
   let sourcePath: string | null = null;
   let businessId: string | null = null;
   try {
@@ -42,7 +43,7 @@ export async function POST(request: Request, context: Context) {
   }
 }
 
-export async function DELETE(_: Request, context: Context) {
+async function handleDELETE(_: Request, context: Context) {
   try {
     const session = await requireSession(); const { id } = await context.params;
     const existing = await db.combo.findFirst({ where: { id, businessId: session.businessId, deletedAt: null }, select: { name: true, imagePath: true } });
@@ -55,3 +56,7 @@ export async function DELETE(_: Request, context: Context) {
     return NextResponse.json({ ok: true });
   } catch (error) { return apiError(error); }
 }
+
+export const GET = withAuthorization("/api/combos/[id]/image", "GET", handleGET);
+export const POST = withAuthorization("/api/combos/[id]/image", "POST", handlePOST);
+export const DELETE = withAuthorization("/api/combos/[id]/image", "DELETE", handleDELETE);

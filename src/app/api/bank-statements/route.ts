@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -9,14 +10,14 @@ import { parseBankFile } from "@/lib/bank-parser";
 import { resolveMediaPath, removeTenantMedia } from "@/lib/media";
 import { writeAudit } from "@/lib/audit";
 export const runtime = "nodejs";
-export async function GET() {
+async function handleGET() {
   try {
     const session = await requireBankAdmin();
     const statements = await db.bankStatement.findMany({ where: { businessId: session.businessId }, select: { id: true, bank: true, accountLast4: true, filename: true, status: true, periodStart: true, periodEnd: true, createdAt: true, _count: { select: { movements: true, runs: true } } }, orderBy: { createdAt: "desc" } });
     return NextResponse.json(statements, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return apiError(error); }
 }
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   let originalPath: string | null = null, businessId: string | null = null;
   try {
     const session = await requireBankAdmin(); businessId = session.businessId;
@@ -43,3 +44,6 @@ export async function POST(request: Request) {
     return apiError(error);
   }
 }
+
+export const GET = withAuthorization("/api/bank-statements", "GET", handleGET);
+export const POST = withAuthorization("/api/bank-statements", "POST", handlePOST);

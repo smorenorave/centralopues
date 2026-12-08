@@ -1,9 +1,10 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { apiError, AppError } from "@/lib/errors";
 import { appointmentInclude, customerBonds, serializeAppointment } from "@/lib/appointments";
-export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+async function handleGET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const session = await requireSession(), { id } = await context.params;
     if (!await db.customer.count({ where: { id, businessId: session.businessId } })) throw new AppError("Cliente no encontrado.", 404);
@@ -12,3 +13,5 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     return NextResponse.json({ bonds, appointments: appointments.map(serializeAppointment), total });
   } catch (e) { return apiError(e); }
 }
+
+export const GET = withAuthorization("/api/customers/[id]/appointments", "GET", handleGET);

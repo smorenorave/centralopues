@@ -10,6 +10,7 @@ import { AppError } from "./errors";
 import { withTransactionRetry } from "./concurrency";
 import { writeAudit } from "./audit";
 import { getPromotionalPrice } from "./promotions";
+import { can, serviceAllowed } from "./access-policy";
 import { fromCents, toCents } from "./money";
 import { appointmentSchema, effectiveSeconds, hoursSchema, localToUtc, reservedStates, transitions, withinHours } from "./appointment-rules";
 import type { Session } from "./session-token";
@@ -65,12 +66,16 @@ export async function saveAppointment(session: Session, raw: unknown, id?: strin
     if (busy.some(a => a.customerId === customer.id)) throw new AppError("El cliente ya tiene una cita en ese horario.", 409);
     const space = input.space ?? Array.from({ length: settings.spaces }, (_, i) => i + 1).find(n => !busy.some(a => a.space === n));
     if (!space || space > settings.spaces || busy.some(a => a.space === space)) throw new AppError("No hay espacio disponible en ese horario.", 409);
+    if(input.items.some(i=>!serviceAllowed(session,i.productId)))throw new AppError("Servicio no disponible para este usuario.",403);
     const products = await tx.product.findMany({ where: { businessId, id: { in: input.items.map(i => i.productId) }, type: "SERVICE", active: true }, include: { promotionLinks: { include: { promotion: true } } } });
     const needed = new Map<string, number>();
     const lines: Prisma.AppointmentItemCreateManyInput[] = [];
     for (const item of input.items) {
       const product = products.find(p => p.id === item.productId);
       if (!product) throw new AppError("Uno de los servicios ya no está disponible.", 422);
+      if(!id&&product.appointmentValuesRequired&&!item.bondLineId&&(item.price===undefined||!can(session,"appointments.duration.override")))throw new AppError("Completa el precio y la duración de este servicio con los permisos necesarios.",422);
+      if(item.detail!==undefined&&(id||item.bondLineId||!product.appointmentValuesRequired||!can(session,"appointments.service.detail")))throw new AppError("No puedes especificar esta valoración.",403);
+      if(item.price!==undefined&&(id||item.bondLineId||!can(session,"appointments.price.override"))) throw new AppError("No puedes modificar el precio de esta cita.",403);
       if (item.bondLineId) {
         const line = await tx.customerBondLine.findFirst({ where: { id: item.bondLineId, businessId, productId: product.id, bond: { customerId: customer.id, saleItem: { sale: { status: "COMPLETED" } } } } });
         if (!line) throw new AppError("El bono no pertenece al cliente, está anulado o no cubre el servicio.", 422);
@@ -80,13 +85,14 @@ export async function saveAppointment(session: Session, raw: unknown, id?: strin
       }
       const pricing = getPromotionalPrice(Number(product.price), product.promotionLinks);
       // Keep the agreed price for an unchanged service selection; date changes explicitly reprice.
-      const previous = old?.startsAt.getTime() === startsAt.getTime() && old.customerId === customer.id ? old.items.find(i => i.productId === product.id && i.bondLineId === item.bondLineId) : null;
-      lines.push({ businessId, appointmentId: "", productId: product.id, bondLineId: item.bondLineId, name: product.name, durationMinutes: item.durationMinutes, originalPrice: previous?.originalPrice ?? product.price, price: item.bondLineId ? 0 : previous?.price ?? pricing.price, promotionName: item.bondLineId ? "Sesión de bono" : previous ? previous.promotionName : pricing.promotion?.name ?? null });
+      const previous = old?.customerId === customer.id ? old.items.find(i => i.productId === product.id && i.bondLineId === item.bondLineId && (old.startsAt.getTime() === startsAt.getTime() || product.appointmentValuesRequired || i.promotionName === "Precio personalizado")) : null;
+      lines.push({ businessId, appointmentId: "", productId: product.id, bondLineId: item.bondLineId, name: item.detail!==undefined?`${product.name}: ${item.detail}`:old?.items.find(i=>i.productId===product.id&&i.bondLineId===item.bondLineId)?.name??product.name, durationMinutes: item.durationMinutes, originalPrice: previous?.originalPrice ?? product.price, price: item.bondLineId ? 0 : item.price ?? previous?.price ?? pricing.price, promotionName: item.bondLineId ? "Sesión de bono" : item.price!==undefined?"Precio personalizado":previous ? previous.promotionName : pricing.promotion?.name ?? null });
     }
     const data = { customerId: customer.id, startsAt, endsAt, space, notes: input.notes, total: fromCents(lines.reduce((n, i) => n + toCents(Number(i.price)), 0)) };
-    const saved = old ? await tx.appointment.update({ where: { id: old.id }, data: { ...data, version: { increment: 1 } } }) : await tx.appointment.create({ data: { ...data, businessId, requestKey: input.requestKey } });
+    const saved = old ? await tx.appointment.update({ where: { id: old.id }, data: { ...data, version: { increment: 1 } } }) : await tx.appointment.create({ data: { ...data, businessId, createdById: session.userId, requestKey: input.requestKey } });
     if (old) await tx.appointmentItem.deleteMany({ where: { businessId, appointmentId: saved.id } });
     await tx.appointmentItem.createMany({ data: lines.map(i => ({ ...i, appointmentId: saved.id })) });
+    if(input.items.some(i=>i.price!==undefined||i.detail!==undefined))await writeAudit(tx,{businessId,userId:session.userId,entity:"APPOINTMENT",entityId:saved.id,action:"PRICE_OVERRIDE",summary:"Fijó precios personalizados solo para esta cita",data:{items:lines.map(i=>({productId:i.productId,name:i.name,price:i.price,durationMinutes:i.durationMinutes}))}});
     await event(tx, session, saved.id, old ? "RESCHEDULED" : "CREATED");
     return serializeAppointment(await tx.appointment.findUniqueOrThrow({ where: { id: saved.id }, include: appointmentInclude }));
   };

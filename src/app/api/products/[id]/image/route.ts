@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextResponse } from "next/server";
 import { writeAudit } from "@/lib/audit";
 import { requireSession } from "@/lib/auth";
@@ -10,7 +11,7 @@ export const runtime = "nodejs";
 
 type Context = { params: Promise<{ id: string }> };
 
-export async function GET(_: Request, context: Context) {
+async function handleGET(_: Request, context: Context) {
   try {
     const session = await requireSession();
     const { id } = await context.params;
@@ -35,7 +36,7 @@ export async function GET(_: Request, context: Context) {
   }
 }
 
-export async function POST(request: Request, context: Context) {
+async function handlePOST(request: Request, context: Context) {
   let sourcePath: string | null = null;
   let businessId: string | null = null;
   try {
@@ -65,7 +66,7 @@ export async function POST(request: Request, context: Context) {
   }
 }
 
-export async function DELETE(_: Request, context: Context) {
+async function handleDELETE(_: Request, context: Context) {
   try {
     const session = await requireSession();
     const { id } = await context.params;
@@ -84,3 +85,7 @@ export async function DELETE(_: Request, context: Context) {
     return apiError(error);
   }
 }
+
+export const GET = withAuthorization("/api/products/[id]/image", "GET", handleGET);
+export const POST = withAuthorization("/api/products/[id]/image", "POST", handlePOST);
+export const DELETE = withAuthorization("/api/products/[id]/image", "DELETE", handleDELETE);

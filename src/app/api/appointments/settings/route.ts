@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { requireAppointmentsEnabled } from "@/lib/appointment-access";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -8,15 +9,15 @@ import { getPromotionalPrice } from "@/lib/promotions";
 import { hoursSchema, reservedStates } from "@/lib/appointment-rules";
 import { lockSchedule, scheduleTransaction } from "@/lib/appointments";
 import { writeAudit } from "@/lib/audit";
-export async function GET() {
+async function handleGET() {
   try {
     const session = await requireSession();
     await requireAppointmentsEnabled(session.businessId);
     const [settings, services] = await Promise.all([db.scheduleSettings.findUnique({ where: { businessId: session.businessId } }), db.product.findMany({ where: { businessId: session.businessId, type: "SERVICE", active: true }, include: { bookingProfile: true, promotionLinks: { include: { promotion: true } } }, orderBy: { name: "asc" } })]);
-    return NextResponse.json({ settings: settings ? { spaces: settings.spaces, hours: JSON.parse(settings.hoursJson) } : null, userId: session.userId, services: services.map(p => ({ id: p.id, name: p.name, category: p.category, durationMinutes: p.bookingProfile?.durationMinutes ?? null, ...getPromotionalPrice(Number(p.price), p.promotionLinks) })) });
+    return NextResponse.json({ settings: settings ? { spaces: settings.spaces, hours: JSON.parse(settings.hoursJson) } : null, userId: session.userId, services: services.map(p => ({ id: p.id, name: p.name, category: p.category, appointmentValuesRequired:p.appointmentValuesRequired, durationMinutes: p.appointmentValuesRequired?null:p.bookingProfile?.durationMinutes ?? null, ...getPromotionalPrice(Number(p.price), p.promotionLinks) })) });
   } catch (e) { return apiError(e); }
 }
-export async function PUT(request: Request) {
+async function handlePUT(request: Request) {
   try {
     const session = await requireSession();
     await requireAppointmentsEnabled(session.businessId);
@@ -41,3 +42,6 @@ export async function PUT(request: Request) {
     return NextResponse.json({ ok: true });
   } catch (e) { return apiError(e); }
 }
+
+export const GET = withAuthorization("/api/appointments/settings", "GET", handleGET);
+export const PUT = withAuthorization("/api/appointments/settings", "PUT", handlePUT);

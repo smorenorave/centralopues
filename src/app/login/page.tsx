@@ -17,7 +17,7 @@ export default function LoginPage() {
       const response = await fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
-      window.location.href = "/dashboard";
+      window.location.href = "/";
     } catch (caught) { setError(caught instanceof Error ? caught.message : "No pudimos iniciar sesión."); setLoading(false); }
   }
 

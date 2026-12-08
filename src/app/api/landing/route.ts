@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { db } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
 import { AppError } from "@/lib/errors";
@@ -5,7 +6,7 @@ import { landingError, landingJson, requireLandingAdmin } from "@/lib/landing";
 import { landingSettingsSchema } from "@/lib/landing-validation";
 import { parseVariantAttributes } from "@/lib/product-variants";
 
-export async function GET() {
+async function handleGET() {
   try {
     const session = await requireLandingAdmin();
     const [page, products] = await Promise.all([
@@ -25,7 +26,7 @@ export async function GET() {
     });
   } catch (error) { return landingError(error); }
 }
-export async function PUT(request: Request) {
+async function handlePUT(request: Request) {
   try {
     const session = await requireLandingAdmin();
     const input = landingSettingsSchema.parse(await request.json());
@@ -42,3 +43,6 @@ export async function PUT(request: Request) {
   } catch (error) { return landingError(error); }
 }
 
+
+export const GET = withAuthorization("/api/landing", "GET", handleGET);
+export const PUT = withAuthorization("/api/landing", "PUT", handlePUT);

@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -9,7 +10,7 @@ import { withTransactionRetry } from "@/lib/concurrency";
 
 type Context = { params: Promise<{ id: string }> };
 
-export async function PATCH(request: Request, context: Context) {
+async function handlePATCH(request: Request, context: Context) {
   try {
     const session = await requireSession(); const { id } = await context.params; const input = saleUpdateSchema.parse(await request.json());
     const existing = await db.sale.findFirst({ where: { id, businessId: session.businessId }, include: { items: { include: { product: true, variant: true, comboComponents: { include: { product: true, variant: true } }, inputConsumptions: { include: { input: true } } } } } });
@@ -93,3 +94,5 @@ export async function PATCH(request: Request, context: Context) {
     return NextResponse.json({ ...updated, subtotal: Number(updated.subtotal), discount: Number(updated.discount), total: Number(updated.total) });
   } catch (error) { return apiError(error); }
 }
+
+export const PATCH = withAuthorization("/api/sales/[id]", "PATCH", handlePATCH);

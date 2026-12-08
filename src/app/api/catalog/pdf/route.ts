@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { apiError, AppError } from "@/lib/errors";
@@ -18,7 +19,7 @@ function options(request: NextRequest) {
   return { category, includeOutOfStock, sort: sort as "name" | "category" | "price" };
 }
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const session = await requireSession();
     const report = await generateCatalogReport(session.businessId, options(request));
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest) {
   } catch (error) { return apiError(error); }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const session = await requireSession();
     const reportOptions = options(request);
@@ -47,3 +48,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ jobId: job.id, status: job.status }, { status: 202 });
   } catch (error) { return apiError(error); }
 }
+
+export const GET = withAuthorization("/api/catalog/pdf", "GET", handleGET);
+export const POST = withAuthorization("/api/catalog/pdf", "POST", handlePOST);

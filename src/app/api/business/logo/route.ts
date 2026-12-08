@@ -1,3 +1,4 @@
+import { assertPermission, withAuthorization } from "@/lib/authorization";
 import { NextResponse } from "next/server";
 import { writeAudit } from "@/lib/audit";
 import { requireSession } from "@/lib/auth";
@@ -8,7 +9,7 @@ import { enqueueJob, processJobNow } from "@/lib/jobs";
 
 export const runtime = "nodejs";
 
-export async function GET() {
+async function handleGET() {
   try {
     const session = await requireSession();
     const business = await db.business.findFirst({ where: { id: session.businessId, active: true }, select: { logoPath: true } });
@@ -22,13 +23,13 @@ export async function GET() {
   }
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   let sourcePath: string | null = null;
   let businessId: string | null = null;
   try {
     const session = await requireSession();
     businessId = session.businessId;
-    if (session.role !== "ADMIN") throw new AppError("Solo un administrador puede cambiar el logo.", 403, "FORBIDDEN");
+    assertPermission(session,"settings.update");
     const business = await db.business.findFirst({ where: { id: session.businessId, active: true }, select: { name: true, logoPath: true } });
     if (!business) throw new AppError("Negocio no encontrado.", 404, "NOT_FOUND");
     const file = (await request.formData()).get("image");
@@ -43,10 +44,10 @@ export async function POST(request: Request) {
   }
 }
 
-export async function DELETE() {
+async function handleDELETE() {
   try {
     const session = await requireSession();
-    if (session.role !== "ADMIN") throw new AppError("Solo un administrador puede cambiar el logo.", 403, "FORBIDDEN");
+    assertPermission(session,"settings.update");
     const business = await db.business.findFirst({ where: { id: session.businessId, active: true }, select: { name: true, logoPath: true } });
     if (!business) throw new AppError("Negocio no encontrado.", 404, "NOT_FOUND");
     await db.$transaction(async (tx) => {
@@ -59,3 +60,7 @@ export async function DELETE() {
     return apiError(error);
   }
 }
+
+export const GET = withAuthorization("/api/business/logo", "GET", handleGET);
+export const POST = withAuthorization("/api/business/logo", "POST", handlePOST);
+export const DELETE = withAuthorization("/api/business/logo", "DELETE", handleDELETE);

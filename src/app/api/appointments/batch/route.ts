@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { requireAppointmentsEnabled } from "@/lib/appointment-access";
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -7,7 +8,7 @@ import { appointmentSchema } from '@/lib/appointment-rules';
 import { saveAppointment, scheduleTransaction, lockSchedule } from '@/lib/appointments';
 
 const schema = z.object({ appointments: z.array(appointmentSchema).min(1).max(50) });
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   try {
     const session = await requireSession(), { appointments } = schema.parse(await request.json());
     const first = appointments[0];
@@ -25,3 +26,5 @@ export async function POST(request: Request) {
     return NextResponse.json(result, { status: 201 });
   } catch (error) { return apiError(error); }
 }
+
+export const POST = withAuthorization("/api/appointments/batch", "POST", handlePOST);

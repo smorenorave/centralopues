@@ -8,7 +8,7 @@ const compat = new FlatCompat({ baseDirectory: __dirname });
 
 const config = [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
-  { ignores: [".deploy/**", ".next*/**", "apps/*/.next/**", "apps/*/node_modules/**", "apps/*/next-env.d.ts", "node_modules/**", "prisma/*.db", "src/generated/**", "storage/**", "backups/**", "output/**", "tmp/**", "next-env.d.ts"] },
+  { ignores: [".deploy/**", ".next*/**", "apps/*/.next*/**", "apps/*/node_modules/**", "apps/*/next-env.d.ts", "node_modules/**", "prisma/*.db", "src/generated/**", "storage/**", "backups/**", "output/**", "tmp/**", "next-env.d.ts"] },
 ];
 
 export default config;

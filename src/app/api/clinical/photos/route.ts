@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 import { requireSession } from "@/lib/auth";
@@ -6,7 +7,7 @@ import { apiError, AppError } from "@/lib/errors";
 import { clinicalAudit, clinicalPermission, digest, seal, unseal, verifyStoredSignature } from "@/lib/clinical-security";
 import { consentValidity } from "@/lib/consent-rules";
 import { lockSchedule, scheduleTransaction } from "@/lib/appointments";
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
  try {
   const session = await requireSession(), businessId = session.businessId;
   if (request.headers.get("origin") && new URL(request.headers.get("origin")!).host !== request.headers.get("host")) throw new AppError("Origen no permitido.", 403);
@@ -32,7 +33,7 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({ok:true});
  } catch(e) { return apiError(e); }
 }
-export async function GET(request:NextRequest) {
+async function handleGET(request:NextRequest) {
  try {
   const session=await requireSession(); await clinicalPermission(session,'canRead');
   const q=request.nextUrl.searchParams;
@@ -49,3 +50,6 @@ export async function GET(request:NextRequest) {
   return NextResponse.json(await db.clinicalPhoto.findMany({where:{businessId:session.businessId,customerId},select:{id:true,createdAt:true,procedureId:true,signatureId:true},orderBy:{createdAt:'desc'},take:200}),{headers:{'Cache-Control':'no-store, private'}});
  }catch(e){return apiError(e);}
 }
+
+export const POST = withAuthorization("/api/clinical/photos", "POST", handlePOST);
+export const GET = withAuthorization("/api/clinical/photos", "GET", handleGET);

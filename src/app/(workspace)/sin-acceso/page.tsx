@@ -1,0 +1,1 @@
+export default function NoAccess(){return <section className="panel"><h1>Sin módulos asignados</h1><p>Tu cuenta está activa. Un administrador del negocio debe asignarte los permisos necesarios para trabajar.</p></section>;}

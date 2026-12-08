@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -7,7 +8,7 @@ import { writeAudit } from "@/lib/audit";
 
 type Context = { params: Promise<{ id: string }> };
 
-export async function PATCH(request: Request, context: Context) {
+async function handlePATCH(request: Request, context: Context) {
   try {
     const session = await requireSession(); const { id } = await context.params; const input = supplierSchema.parse(await request.json());
     const existing = await db.supplier.findFirst({ where: { id, businessId: session.businessId, active: true } });
@@ -24,7 +25,7 @@ export async function PATCH(request: Request, context: Context) {
   } catch (error) { return apiError(error); }
 }
 
-export async function DELETE(_: Request, context: Context) {
+async function handleDELETE(_: Request, context: Context) {
   try {
     const session = await requireSession(); const { id } = await context.params;
     const existing = await db.supplier.findFirst({ where: { id, businessId: session.businessId, active: true } });
@@ -36,3 +37,6 @@ export async function DELETE(_: Request, context: Context) {
     return NextResponse.json({ ok: true });
   } catch (error) { return apiError(error); }
 }
+
+export const PATCH = withAuthorization("/api/suppliers/[id]", "PATCH", handlePATCH);
+export const DELETE = withAuthorization("/api/suppliers/[id]", "DELETE", handleDELETE);

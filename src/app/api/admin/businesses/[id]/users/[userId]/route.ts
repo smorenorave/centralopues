@@ -19,6 +19,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
     const passwordHash = input.temporaryPassword ? await bcrypt.hash(input.temporaryPassword, 12) : undefined;
     const updated = await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM Business WHERE id = ${businessId} FOR UPDATE`;
+      const target=await tx.user.findFirstOrThrow({where:{id:userId,businessId}});
+      if(target.active&&target.role==="ADMIN"&&(!input.active||input.role!=="ADMIN")&&await tx.user.count({where:{businessId,active:true,role:"ADMIN",id:{not:userId}}})===0) throw new AppError("El negocio debe conservar al menos un administrador activo.",409);
+      await tx.userSession.updateMany({where:{userId,businessId,revokedAt:null},data:{revokedAt:new Date()}});
       const result = await tx.user.update({ where: { id: userId }, data: { name: input.name, email: input.email, phone: input.phone, role: input.role, active: input.active, ...(passwordHash ? { passwordHash } : {}) }, select: { id: true, name: true, email: true, phone: true, role: true, active: true, createdAt: true, updatedAt: true } });
       await writePlatformAudit(tx, {
         platformAdminId: admin.adminId, businessId, action: input.temporaryPassword ? "RESET_PASSWORD" : "UPDATE", entity: "BUSINESS_USER", entityId: userId,

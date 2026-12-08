@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
@@ -5,7 +6,7 @@ import { db } from "@/lib/db";
 import { apiError, AppError } from "@/lib/errors";
 import { comboBulkSchema } from "@/lib/validators";
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   try {
     const session = await requireSession();
     const { combos } = comboBulkSchema.parse(await request.json());
@@ -38,3 +39,5 @@ export async function POST(request: Request) {
     return NextResponse.json({ created: ids.length, ids }, { status: 201 });
   } catch (error) { return apiError(error); }
 }
+
+export const POST = withAuthorization("/api/combos/bulk", "POST", handlePOST);

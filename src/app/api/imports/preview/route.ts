@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
@@ -37,7 +38,7 @@ function prepareBasic(type: ImportType, row: Row) {
   return promotionSchema.safeParse({ name: row.nombre, type: row.tipo, fixedPrice: row.precio_fijo ? csvNumber(row.precio_fijo, "precio_fijo") : null, discountPercent: row.porcentaje ? csvNumber(row.porcentaje, "porcentaje") : null, startsAt: optional(row.fecha_inicio), endsAt: optional(row.fecha_fin), active: csvBoolean(row.activo, true), applyToChildren: csvBoolean(row.aplicar_variantes), productIds: ["pending"], variantIds: [] });
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   try {
     const session = await requireSession();
     const form = await request.formData();
@@ -133,7 +134,9 @@ export async function POST(request: Request) {
         errors.push({ record: sourceRecord, item: validation.item || row.nombre || row.descripcion || `Fila ${sourceRecord}`, field: validation.field, message: validation.message });
       }
     }
-    const created = await db.dataImport.create({ data: { businessId: session.businessId, userId: session.userId, type, sourceHash, recordsJson: JSON.stringify(records), errorsJson: JSON.stringify(errors), totalRecords: rows.length, validRecords: records.length, errorRecords: errors.length, expiresAt: new Date(Date.now() + 60 * 60 * 1000) } });
+    const created = await db.$transaction(tx=>tx.dataImport.create({ data: { businessId: session.businessId, userId: session.userId, type, sourceHash, recordsJson: JSON.stringify(records), errorsJson: JSON.stringify(errors), totalRecords: rows.length, validRecords: records.length, errorRecords: errors.length, expiresAt: new Date(Date.now() + 60 * 60 * 1000) } }));
     return NextResponse.json({ id: created.id, type, totalRecords: rows.length, validRecords: records.length, errorRecords: errors.length, records, errors, expiresAt: created.expiresAt }, { status: 201 });
   } catch (error) { return apiError(error); }
 }
+
+export const POST = withAuthorization("/api/imports/preview", "POST", handlePOST);

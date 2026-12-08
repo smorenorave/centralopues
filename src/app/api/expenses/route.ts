@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
@@ -9,7 +10,7 @@ function serializeExpense<T extends { amount: unknown }>(expense: T) {
   return { ...expense, amount: Number(expense.amount) };
 }
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const session = await requireSession();
     const search = request.nextUrl.searchParams.get("search")?.trim();
@@ -29,7 +30,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   try {
     const session = await requireSession();
     const input = expenseSchema.parse(await request.json());
@@ -47,3 +48,6 @@ export async function POST(request: Request) {
     return apiError(error);
   }
 }
+
+export const GET = withAuthorization("/api/expenses", "GET", handleGET);
+export const POST = withAuthorization("/api/expenses", "POST", handlePOST);

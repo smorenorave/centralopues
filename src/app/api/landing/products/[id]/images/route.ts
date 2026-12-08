@@ -1,9 +1,10 @@
+import { withAuthorization } from "@/lib/authorization";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { landingError, landingJson, requireLandingAdmin } from "@/lib/landing";
 import { MAX_IMAGE_BYTES, optimizeImage, storeImage, removeTenantMedia } from "@/lib/media";
 import { writeAudit } from "@/lib/audit";
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+async function handlePOST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   let stored: string | null = null; let owner = "";
   try {
     const session = await requireLandingAdmin(); owner = session.businessId; const { id } = await params;
@@ -25,3 +26,5 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return landingJson({ id: image.id, url: `/api/landing/products/${id}/images/${image.id}` }, 201);
   } catch (error) { if (stored) await removeTenantMedia(owner, stored); return landingError(error); }
 }
+
+export const POST = withAuthorization("/api/landing/products/[id]/images", "POST", handlePOST);

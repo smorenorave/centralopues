@@ -31,6 +31,8 @@
   "include": [
     "**/*.ts",
     "**/*.tsx",
+    ".next-access-validation/types/**/*.ts",
+    ".next-amorami-release-check/types/**/*.ts",
     ".next-clinical-test/types/**/*.ts",
     ".next-demo-share/types/**/*.ts",
     ".next-dev-variant/types/**/*.ts",
@@ -46,7 +48,7 @@
     ".next-venta-libre-release/types/**/*.ts",
     ".next/types/**/*.ts",
     "next-env.d.ts",
-    ".next-amorami-release-check/types/**/*.ts"
+    ".next-access-build/types/**/*.ts"
   ],
   "exclude": [
     ".deploy",

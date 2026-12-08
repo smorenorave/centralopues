@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { apiError, AppError } from "@/lib/errors";
 import { createSessionToken, SESSION_COOKIE, sessionCookieOptions } from "@/lib/auth";
 import { registerSchema } from "@/lib/validators";
+import { checkOrigin } from "@/lib/authorization";
 
 function slugify(value: string) {
   const base = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 45);
@@ -12,6 +13,7 @@ function slugify(value: string) {
 
 export async function POST(request: Request) {
   try {
+    checkOrigin(request);
     const input = registerSchema.parse(await request.json());
     const duplicate = await db.user.findUnique({ where: { email: input.email }, select: { id: true } });
     if (duplicate) throw new AppError("Ya existe una cuenta con este correo.", 409, "EMAIL_IN_USE");

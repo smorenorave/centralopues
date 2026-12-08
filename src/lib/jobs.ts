@@ -1,5 +1,7 @@
 import type { BackgroundJob, Prisma, PrismaClient } from "@/generated/prisma-client";
 import { db } from "./db";
+import { requestAccess, validateTransactionAccess } from "./request-access-context";
+import { readJobAccess } from "./job-access";
 import { writeAudit } from "./audit";
 import { generateCatalogReport, type CatalogReportOptions } from "./catalog-report";
 import { optimizeImageBuffer, readTenantMedia, removeTenantMedia, storeImage, storeReport } from "./media";
@@ -22,7 +24,7 @@ export async function enqueueJob(
   const data = {
     type: input.type,
     businessId: input.businessId ?? null,
-    payloadJson: input.payload === undefined ? null : JSON.stringify(input.payload),
+    payloadJson: requestAccess.getStore() ? JSON.stringify({...((input.payload??{}) as object),_access:requestAccess.getStore()}) : input.payload === undefined ? null : JSON.stringify(input.payload),
     runAt: input.runAt ?? new Date(),
     maxAttempts: input.maxAttempts ?? 3,
     idempotencyKey: input.idempotencyKey,
@@ -204,7 +206,9 @@ async function runJob(job: BackgroundJob): Promise<JobResult> {
 
 async function executeClaimedJob(job: BackgroundJob, retryOnFailure: boolean) {
   try {
-    const result = await runJob(job);
+    const access=readJobAccess(job.payloadJson);
+    if(access) await db.$transaction(tx=>validateTransactionAccess(tx,access));
+    const result = access ? await requestAccess.run(access,()=>runJob(job)) : await runJob(job);
     await db.backgroundJob.update({
       where: { id: job.id },
       data: { status: "COMPLETED", completedAt: new Date(), lockedAt: null, lockedBy: null, lastError: null, ...result },

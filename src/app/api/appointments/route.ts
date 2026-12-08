@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { requireAppointmentsEnabled } from "@/lib/appointment-access";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
@@ -6,7 +7,7 @@ import { apiError, AppError } from "@/lib/errors";
 import { appointmentInclude, saveAppointment, serializeAppointment } from "@/lib/appointments";
 import { appointmentDocuments } from "@/lib/consents";
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const session = await requireSession(), q = request.nextUrl.searchParams;
     await requireAppointmentsEnabled(session.businessId);
@@ -20,6 +21,9 @@ export async function GET(request: NextRequest) {
     })), { headers: { "Cache-Control": "no-store, private" } });
   } catch (e) { return apiError(e); }
 }
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   try { return NextResponse.json(await saveAppointment(await requireSession(), await request.json()), { status: 201 }); } catch (e) { return apiError(e); }
 }
+
+export const GET = withAuthorization("/api/appointments", "GET", handleGET);
+export const POST = withAuthorization("/api/appointments", "POST", handlePOST);

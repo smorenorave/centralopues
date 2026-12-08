@@ -1,3 +1,4 @@
+import { assertPermission, withAuthorization } from "@/lib/authorization";
 import { saveServiceDocuments } from "@/lib/service-documents";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
@@ -15,7 +16,7 @@ const productInclude = {
   productVariants: { where: { active: true }, include: { promotionLinks: { include: { promotion: true } }, recipeInputs: { include: { input: { select: { id: true, name: true, sku: true, unit: true } } } } }, orderBy: { createdAt: "asc" as const } },
 } as const;
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const session = await requireSession();
     const business = await db.business.findUniqueOrThrow({ where: { id: session.businessId }, select: { businessMode: true } });
@@ -52,11 +53,12 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   try {
     const session = await requireSession();
     const raw = await request.json();
     const input = productSchema.parse(raw);
+    if(input.stock>0) assertPermission(session,"inventory.create");
     const business = await db.business.findUniqueOrThrow({ where: { id: session.businessId }, select: { businessMode: true } });
     if ((input.type === "SERVICE" && business.businessMode === "PRODUCTS") || (input.type !== "SERVICE" && business.businessMode === "SERVICES")) throw new AppError("Ese tipo de referencia está desactivado en la modalidad del negocio.", 422);
     const product = await db.$transaction(async (tx) => {
@@ -96,3 +98,6 @@ export async function POST(request: Request) {
     return apiError(error);
   }
 }
+
+export const GET = withAuthorization("/api/products", "GET", handleGET);
+export const POST = withAuthorization("/api/products", "POST", handlePOST);

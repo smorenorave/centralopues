@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
@@ -7,7 +8,7 @@ import { comboInclude, serializeCombo } from "@/lib/combos";
 import { comboSchema } from "@/lib/validators";
 
 type Context = { params: Promise<{ id: string }> };
-export async function PATCH(request: Request, context: Context) {
+async function handlePATCH(request: Request, context: Context) {
   try {
     const session = await requireSession(); const { id } = await context.params; const input = comboSchema.parse(await request.json()); const existing = await db.combo.findFirst({ where: { id, businessId: session.businessId, deletedAt: null } });
     if (!existing) throw new AppError("Combo no encontrado.", 404, "NOT_FOUND");
@@ -28,7 +29,7 @@ export async function PATCH(request: Request, context: Context) {
   } catch (error) { return apiError(error); }
 }
 
-export async function DELETE(_: Request, context: Context) {
+async function handleDELETE(_: Request, context: Context) {
   try {
     const session = await requireSession(); const { id } = await context.params; const existing = await db.combo.findFirst({ where: { id, businessId: session.businessId, deletedAt: null } });
     if (!existing) throw new AppError("Combo no encontrado.", 404, "NOT_FOUND");
@@ -36,3 +37,6 @@ export async function DELETE(_: Request, context: Context) {
     return NextResponse.json({ ok: true });
   } catch (error) { return apiError(error); }
 }
+
+export const PATCH = withAuthorization("/api/combos/[id]", "PATCH", handlePATCH);
+export const DELETE = withAuthorization("/api/combos/[id]", "DELETE", handleDELETE);

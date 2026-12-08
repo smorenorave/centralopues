@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -6,7 +7,7 @@ import { inventoryMovementSchema } from "@/lib/validators";
 import { writeAudit } from "@/lib/audit";
 import { withTransactionRetry } from "@/lib/concurrency";
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const session = await requireSession();
     const productId = request.nextUrl.searchParams.get("productId") ?? undefined;
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
   } catch (error) { return apiError(error); }
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   try {
     const session = await requireSession(); const input = inventoryMovementSchema.parse(await request.json());
     const result = await withTransactionRetry(() => db.$transaction(async (tx) => {
@@ -68,3 +69,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ movement: { ...result.movement, quantity: Number(result.movement.quantity), stockBefore: Number(result.movement.stockBefore), stockAfter: Number(result.movement.stockAfter) }, stock: Number(result.product.stock) }, { status: 201 });
   } catch (error) { return apiError(error); }
 }
+
+export const GET = withAuthorization("/api/inventory/movements", "GET", handleGET);
+export const POST = withAuthorization("/api/inventory/movements", "POST", handlePOST);

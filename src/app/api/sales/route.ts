@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -41,7 +42,7 @@ function getSale(id: string, businessId: string) {
   return db.sale.findFirstOrThrow({ where: { id, businessId }, include: saleInclude });
 }
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const session = await requireSession(); const search = request.nextUrl.searchParams.get("search")?.trim(); const status = request.nextUrl.searchParams.get("status") ?? undefined;
     const sales = await db.sale.findMany({
@@ -53,7 +54,7 @@ export async function GET(request: NextRequest) {
   } catch (error) { return apiError(error); }
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   let replay: { businessId: string; requestKey: string } | null = null;
   try {
     const session = await requireSession(); const input = saleSchema.parse(await request.json());
@@ -77,3 +78,6 @@ export async function POST(request: Request) {
     return apiError(error);
   }
 }
+
+export const GET = withAuthorization("/api/sales", "GET", handleGET);
+export const POST = withAuthorization("/api/sales", "POST", handlePOST);

@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -5,7 +6,7 @@ import { apiError } from "@/lib/errors";
 import { supplierSchema } from "@/lib/validators";
 import { writeAudit } from "@/lib/audit";
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const session = await requireSession(); const search = request.nextUrl.searchParams.get("search")?.trim();
     const [suppliers, supplyStats] = await Promise.all([
@@ -21,7 +22,7 @@ export async function GET(request: NextRequest) {
   } catch (error) { return apiError(error); }
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   try {
     const session = await requireSession(); const input = supplierSchema.parse(await request.json());
     const validCount = await db.product.count({ where: { businessId: session.businessId, id: { in: input.productIds }, active: true } });
@@ -34,3 +35,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ ...supplier, products: supplier.products.map((link) => link.product), supplyCount: 0, lastSupply: null }, { status: 201 });
   } catch (error) { return apiError(error); }
 }
+
+export const GET = withAuthorization("/api/suppliers", "GET", handleGET);
+export const POST = withAuthorization("/api/suppliers", "POST", handlePOST);

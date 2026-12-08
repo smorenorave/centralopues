@@ -1,5 +1,6 @@
 "use client";
 
+import { can, canVisit } from "@/lib/access-policy";
 import { RegisterNotice } from "./RegisterNotice";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -12,6 +13,7 @@ import { ProductImage } from "./ProductImage";
 import { BusinessModeGate } from "./BusinessModeGate";
 
 const navigation = [
+  { href: "/usuarios", label: "Usuarios y permisos", short: "Usuarios", icon: ContactRound },
   { href: "/dashboard", label: "Dashboard", short: "Inicio", icon: LayoutDashboard },
   { href: "/citas", label: "Citas", short: "Citas", icon: CalendarDays },
   { href: "/caja", label: "Cierre de caja", short: "Caja", icon: WalletCards },
@@ -41,7 +43,7 @@ export function AppShell({ children, userName, businessName, preferences }: { ch
   useEffect(() => { const update = (event: Event) => { const detail = (event as CustomEvent<Partial<Preferences> & { name?: string }>).detail; setSaved((current) => ({ ...current, ...detail })); if (detail.name) setDisplayName(detail.name); }; window.addEventListener("business-preferences-updated", update); return () => window.removeEventListener("business-preferences-updated", update); }, [preferences]);
   const prefs = saved;
   const { appearance: colors } = prefs;
-  const visibleNavigation = navigation.filter((item) => !(item.href === "/citas" && !prefs.appointmentsEnabled) && !(prefs.businessMode === "PRODUCTS" && ["/servicios", "/citas"].includes(item.href)) && !(prefs.businessMode === "SERVICES" && ["/productos", "/inventario", "/insumos", "/proveedores"].includes(item.href)) && !(["/conciliacion", "/documentos", "/caja"].includes(item.href) && prefs.role !== "ADMIN"));
+  const visibleNavigation = navigation.filter((item) => canVisit(prefs,item.href) && !(item.href === "/citas" && !prefs.appointmentsEnabled) && !(prefs.businessMode === "PRODUCTS" && ["/servicios", "/citas"].includes(item.href)) && !(prefs.businessMode === "SERVICES" && ["/productos", "/inventario", "/insumos", "/proveedores"].includes(item.href)) && !(["/conciliacion", "/documentos", "/caja"].includes(item.href) && prefs.role !== "ADMIN"));
   const theme = { "--brand": colors.primary, "--brand-strong": colors.primary, "--brand-soft": `${colors.primary}18`, "--coral": colors.secondary, "--coral-soft": `${colors.secondary}18`, "--canvas": colors.background, "--canvas-ink": contrastText(colors.background), "--heading": readableColor(colors.headings, "#ffffff"), "--canvas-heading": readableColor(colors.headings, colors.background), "--button": colors.buttons, "--button-ink": contrastText(colors.buttons), "--menu": colors.menu, "--menu-ink": contrastText(colors.menu), "--primary-ink": contrastText(colors.primary), "--gold": colors.highlights, "--gold-soft": `${colors.highlights}25`, "--logo-size": `${prefs.logoSize}px` } as CSSProperties;
   // Portaled dialogs inherit the same tenant theme. Restore it when leaving the workspace.
   useEffect(() => {
@@ -61,11 +63,11 @@ export function AppShell({ children, userName, businessName, preferences }: { ch
         <p>OPERACIÓN</p>
         {visibleNavigation.map((item) => <Link key={item.href} href={item.href} className={active(item.href) ? "active" : ""} onClick={() => setOpen(false)}><item.icon size={19}/><span>{item.label}</span></Link>)}
       </nav>
-      <div className="sidebar-footer"><div className="avatar">{userName.slice(0, 1).toUpperCase()}</div><div><strong>{userName}</strong><small>{prefs.role==='ADMIN'?'Administrador':'Profesional'}</small></div><button className="icon-button" onClick={logout} aria-label="Cerrar sesión"><LogOut size={18}/></button></div>
+      <Link href="/mi-cuenta" className="button">Mi cuenta</Link><div className="sidebar-footer"><div className="avatar">{userName.slice(0, 1).toUpperCase()}</div><div><strong>{userName}</strong><small>{prefs.role==='ADMIN'?'Administrador':'Colaborador'}</small></div><button className="icon-button" onClick={logout} aria-label="Cerrar sesión"><LogOut size={18}/></button></div>
     </aside>
     {open && <button className="sidebar-backdrop" aria-label="Cerrar menú" onClick={() => setOpen(false)}/>} 
     <div className="app-main">
-      <header className="mobile-header"><button className="icon-button" onClick={() => setOpen(true)} aria-label="Abrir menú"><Menu size={22}/></button><div className="mobile-brand">{prefs.logoUrl ? <ProductImage src={prefs.logoUrl} name={displayName} className="workspace-logo"/> : <span className="brand-mark mini"><Sparkles size={15}/></span>}<strong>{displayName}</strong></div><Link href="/ventas/nueva" className="icon-button accent" aria-label="Nueva venta"><Plus size={22}/></Link></header>
+      <header className="mobile-header"><button className="icon-button" onClick={() => setOpen(true)} aria-label="Abrir menú"><Menu size={22}/></button><div className="mobile-brand">{prefs.logoUrl ? <ProductImage src={prefs.logoUrl} name={displayName} className="workspace-logo"/> : <span className="brand-mark mini"><Sparkles size={15}/></span>}<strong>{displayName}</strong></div>{can(prefs,"sales.create")&&<Link href="/ventas/nueva" className="icon-button accent" aria-label="Nueva venta"><Plus size={22}/></Link>}</header>
       <div className="content"><div className="workspace-header">{prefs.logoUrl ? <ProductImage src={prefs.logoUrl} name={displayName} className="workspace-logo"/> : <span className="brand-mark mini"><Sparkles size={16}/></span>}<strong>{displayName}</strong></div><BusinessModeGate>{children}</BusinessModeGate></div>
     </div>
     <nav className="bottom-nav" aria-label="Navegación móvil" style={{ gridTemplateColumns: `repeat(${mobileNavigation.filter(item => visibleNavigation.includes(item)).length + 1}, minmax(0, 1fr))` }}>

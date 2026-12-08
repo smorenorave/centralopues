@@ -1,3 +1,4 @@
+import { assertPermission, withAuthorization } from "@/lib/authorization";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
@@ -13,7 +14,7 @@ const include = {
   recipeInputs: { include: { input: { select: { id: true, name: true, sku: true, unit: true } } } },
 } as const;
 
-export async function GET(_: Request, context: Context) {
+async function handleGET(_: Request, context: Context) {
   try {
     const session = await requireSession(); const { id } = await context.params;
     const product = await db.product.findFirst({ where: { id, businessId: session.businessId, active: true, type: "PRODUCT" }, include: { promotionLinks: { include: { promotion: true } }, recipeInputs: { include: { input: { select: { id: true, name: true, sku: true, unit: true } } } }, productVariants: { include, orderBy: { createdAt: "asc" } } } });
@@ -22,9 +23,10 @@ export async function GET(_: Request, context: Context) {
   } catch (error) { return apiError(error); }
 }
 
-export async function POST(request: Request, context: Context) {
+async function handlePOST(request: Request, context: Context) {
   try {
     const session = await requireSession(); const { id } = await context.params; const input = productVariantSchema.parse(await request.json());
+    if (input.trackStock && input.stock > 0) assertPermission(session, "inventory.create");
     const variant = await db.$transaction(async (tx) => {
       const product = await tx.product.findFirst({ where: { id, businessId: session.businessId, active: true, type: "PRODUCT" }, include: { promotionLinks: { include: { promotion: true } }, recipeInputs: { include: { input: { select: { id: true, name: true, sku: true, unit: true } } } } } });
       if (!product) throw new AppError("Producto no encontrado.", 404, "NOT_FOUND");
@@ -46,3 +48,6 @@ export async function POST(request: Request, context: Context) {
     return NextResponse.json(serializeVariant(variant.product, variant.created), { status: 201 });
   } catch (error) { return apiError(error); }
 }
+
+export const GET = withAuthorization("/api/products/[id]/variants", "GET", handleGET);
+export const POST = withAuthorization("/api/products/[id]/variants", "POST", handlePOST);

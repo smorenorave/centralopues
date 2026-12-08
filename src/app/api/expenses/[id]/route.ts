@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
@@ -7,7 +8,7 @@ import { expenseSchema } from "@/lib/validators";
 
 type Context = { params: Promise<{ id: string }> };
 
-export async function PATCH(request: Request, context: Context) {
+async function handlePATCH(request: Request, context: Context) {
   try {
     const session = await requireSession();
     const { id } = await context.params;
@@ -29,7 +30,7 @@ export async function PATCH(request: Request, context: Context) {
   }
 }
 
-export async function DELETE(_: Request, context: Context) {
+async function handleDELETE(_: Request, context: Context) {
   try {
     const session = await requireSession();
     const { id } = await context.params;
@@ -44,3 +45,6 @@ export async function DELETE(_: Request, context: Context) {
     return apiError(error);
   }
 }
+
+export const PATCH = withAuthorization("/api/expenses/[id]", "PATCH", handlePATCH);
+export const DELETE = withAuthorization("/api/expenses/[id]", "DELETE", handleDELETE);

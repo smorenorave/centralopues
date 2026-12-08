@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -8,7 +9,7 @@ import { bankCategories, statementReviewSchema } from "@/lib/bank-core";
 import { fromCents, toCents } from "@/lib/money";
 import { writeAudit } from "@/lib/audit";
 type Context = { params: Promise<{ id: string }> };
-export async function GET(request: NextRequest, context: Context) {
+async function handleGET(request: NextRequest, context: Context) {
   try {
     const session = await requireBankAdmin(), { id } = await context.params;
     const statement = await getStatement(db, session.businessId, id);
@@ -24,7 +25,7 @@ export async function GET(request: NextRequest, context: Context) {
 }
 const matchSchema = z.object({ action: z.literal("MATCH"), movementIds: z.array(z.string()).min(1).max(100), payments: z.array(z.object({ key: z.string(), amount: z.number().finite().positive().max(999999999999).refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < .01, "Usa máximo dos decimales") })).min(1).max(100), reason: z.string().trim().min(5).max(2000) });
 const classifySchema = z.object({ action: z.literal("CLASSIFY"), movementId: z.string(), category: z.enum(Object.keys(bankCategories) as [keyof typeof bankCategories, ...(keyof typeof bankCategories)[]]), reason: z.string().trim().min(5).max(2000) });
-export async function PATCH(request: Request, context: Context) {
+async function handlePATCH(request: Request, context: Context) {
   try {
     const session = await requireBankAdmin(), { id } = await context.params;
     const body = await request.json();
@@ -113,3 +114,6 @@ export async function PATCH(request: Request, context: Context) {
     return NextResponse.json({ ok: true });
   } catch (error) { return apiError(error); }
 }
+
+export const GET = withAuthorization("/api/bank-statements/[id]", "GET", handleGET);
+export const PATCH = withAuthorization("/api/bank-statements/[id]", "PATCH", handlePATCH);

@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
@@ -14,7 +15,7 @@ const text = (value: unknown) => typeof value === "string" ? value : null;
 const number = (value: unknown) => Number(value ?? 0);
 const bool = (value: unknown) => value === true;
 
-export async function POST(_: Request, context: Context) {
+async function handlePOST(_: Request, context: Context) {
   try {
     const session = await requireSession(); const { id } = await context.params;
     const result = await db.$transaction(async (tx) => {
@@ -26,7 +27,15 @@ export async function POST(_: Request, context: Context) {
       const rows = JSON.parse(batch.recordsJson) as StoredRow[]; const type = batch.type as ImportType;
       if (!rows.length) throw new AppError("No hay registros válidos para importar.", 422, "NO_VALID_RECORDS");
       let imported = 0;
-      for (const row of rows) {
+      if (type === "CUSTOMER") {
+        for (let offset = 0; offset < rows.length; offset += 500) {
+          const customers = rows.slice(offset, offset + 500).map(({ data }) => ({
+            businessId: session.businessId, name: String(data.name), phone: text(data.phone),
+            email: text(data.email), document: text(data.document), notes: text(data.notes),
+          }));
+          imported += (await tx.customer.createMany({ data: customers })).count;
+        }
+      } else for (const row of rows) {
         const data = row.data;
         if (["PRODUCT", "SERVICE", "INPUT"].includes(type)) {
           const variants = Array.isArray(data.variants) ? data.variants as StoredVariant[] : [];
@@ -45,8 +54,6 @@ export async function POST(_: Request, context: Context) {
             const createdVariant = await tx.productVariant.create({ data: { businessId: session.businessId, productId: product.id, sku: variantSku, name: variant.name ?? null, barcode: variant.barcode ?? null, attributesJson: JSON.stringify(attributes), attributeSignature: variantAttributeSignature(attributes, variant.name), description: variant.description ?? null, cost: variant.cost ?? null, price: variant.price ?? null, taxRate: variant.taxRate ?? null, weight: variant.weight ?? null, stock: variant.trackStock ? number(variant.stock) : 0, minStock: variant.trackStock ? number(variant.minStock) : 0, trackStock: variant.trackStock, inheritsRecipe: variant.inheritInputs ?? true, active: variant.active } });
             if (createdVariant.trackStock && Number(createdVariant.stock) > 0) await tx.inventoryMovement.create({ data: { businessId: session.businessId, productId: product.id, variantId: createdVariant.id, userId: session.userId, type: "INITIAL", quantity: createdVariant.stock, stockBefore: 0, stockAfter: createdVariant.stock, unitCost: createdVariant.cost ?? product.cost, note: `Inventario inicial por importación ${id}` } });
           }
-        } else if (type === "CUSTOMER") {
-          await tx.customer.create({ data: { businessId: session.businessId, name: String(data.name), phone: text(data.phone), email: text(data.email), document: text(data.document), notes: text(data.notes) } });
         } else if (type === "SUPPLIER") {
           await tx.supplier.create({ data: { businessId: session.businessId, name: String(data.name), phone: text(data.phone), email: text(data.email), notes: text(data.notes) } });
         } else if (type === "EXPENSE") {
@@ -69,7 +76,9 @@ export async function POST(_: Request, context: Context) {
       await tx.dataImport.update({ where: { id }, data: { status: "COMPLETED", importedRecords: imported, confirmedAt: new Date() } });
       await writeAudit(tx, { businessId: session.businessId, userId: session.userId, action: "IMPORT", entity: `CSV_${type}`, entityId: id, summary: `Importó ${imported} registros de ${type}`, data: { sourceHash: batch.sourceHash, errors: batch.errorRecords } });
       return { imported, errors: batch.errorRecords };
-    }, { timeout: 60_000 });
+    }, { timeout: 600_000 });
     return NextResponse.json(result);
   } catch (error) { return apiError(error); }
 }
+
+export const POST = withAuthorization("/api/imports/[id]/confirm", "POST", handlePOST);

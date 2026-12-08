@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/authorization";
 import { Reports } from "@/components/Reports";
 export const metadata = { title: "Reportes" };
-export default function ReportsPage() { return <Reports/>; }
+export default async function ReportsPage() { await requirePageAccess("/reportes");  return <Reports/>; }

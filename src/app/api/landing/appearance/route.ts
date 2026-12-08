@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { landingError, landingJson, noStore, requireLandingAdmin } from "@/lib/landing";
@@ -9,7 +10,7 @@ function field(request: Request) {
   if (kind !== "logo" && kind !== "banner") throw new AppError("Tipo de imagen inválido.", 422);
   return kind === "logo" ? "logoPath" : "bannerPath";
 }
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
   try {
     const session = await requireLandingAdmin();
     const key = field(request);
@@ -47,3 +48,5 @@ async function change(request: Request, remove: boolean) {
 }
 export function POST(request: Request) { return change(request, false); }
 export function DELETE(request: Request) { return change(request, true); }
+
+export const GET = withAuthorization("/api/landing/appearance", "GET", handleGET);

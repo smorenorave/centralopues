@@ -1,3 +1,4 @@
+import { withAuthorization } from "@/lib/authorization";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -9,7 +10,7 @@ import { toCents, fromCents } from "@/lib/money";
 
 const monthNames = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const session = await requireSession();
     const business = await db.business.findUniqueOrThrow({ where: { id: session.businessId } });
@@ -83,3 +84,5 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) { return apiError(error); }
 }
+
+export const GET = withAuthorization("/api/dashboard", "GET", handleGET);

@@ -56,6 +56,9 @@ procedures ProcedureRecord[]
 }
 
 model Appointment {
+  createdById String?
+  @@index([businessId, createdById, startsAt])
+  operationalNotes String? @db.Text
   saleId String? @unique
   sale Sale? @relation(fields: [saleId, businessId], references: [id, businessId], onDelete: Restrict)
   @@unique([saleId, businessId])
@@ -131,6 +134,8 @@ datasource db {
 }
 
 model Business {
+  accessRoles AccessRole[]
+  bookingTemplates BookingTemplate[]
   clinicalGovernance ClinicalGovernance?
   clinicalHolds ClinicalHold[]
   clinicalPhotos ClinicalPhoto[]
@@ -327,6 +332,11 @@ model SystemEvent {
 }
 
 model User {
+  allowedServiceIds String? @db.Text
+  accessOverrides String? @db.Text
+  appointmentScope String @default("BUSINESS")
+  accessRoles UserAccessRole[]
+  sessions UserSession[]
 clinicalAccess ClinicalAccess[]
 consentSignatures ConsentSignature[]
 procedures ProcedureRecord[]
@@ -340,7 +350,7 @@ procedures ProcedureRecord[]
   email        String   @unique
   phone        String?
   passwordHash String
-  role         String   @default("ADMIN")
+  role         String   @default("STAFF")
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -381,6 +391,7 @@ procedures ProcedureRecord[]
   unit           String   @default("unidad")
   cost           Decimal  @default(0) @db.Decimal(18, 2)
   price          Decimal  @default(0) @db.Decimal(18, 2)
+  appointmentValuesRequired Boolean @default(false)
   taxRate        Decimal  @default(0) @db.Decimal(5, 2)
   weight         Decimal? @db.Decimal(18, 3)
   stock          Decimal  @default(0) @db.Decimal(18, 3)
@@ -458,6 +469,8 @@ model ProductVariant {
 }
 
 model Customer {
+  createdById String?
+  @@index([businessId, createdById, active])
   clinicalHold ClinicalHold?
   clinicalPhotos ClinicalPhoto[]
 clinicalProfiles ClinicalProfile[]
@@ -1246,4 +1259,52 @@ model ClinicalHold {
  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
  customer Customer @relation(fields: [customerId, businessId], references: [id, businessId], onDelete: Restrict)
  @@unique([customerId, businessId])
+}
+
+model AccessRole {
+  id String @id @default(cuid())
+  businessId String
+  name String
+  permissionsJson String @db.Text
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  users UserAccessRole[]
+  @@unique([id, businessId])
+  @@unique([businessId, name])
+}
+model UserAccessRole {
+  userId String
+  roleId String
+  businessId String
+  user User @relation(fields: [userId, businessId], references: [id, businessId], onDelete: Cascade)
+  role AccessRole @relation(fields: [roleId, businessId], references: [id, businessId], onDelete: Cascade)
+  @@id([userId, roleId])
+  @@index([roleId, businessId])
+  @@index([userId, businessId])
+}
+model UserSession {
+  id String @id
+  userId String
+  businessId String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  user User @relation(fields: [userId, businessId], references: [id, businessId], onDelete: Cascade)
+  @@index([userId, businessId])
+}
+model BookingTemplate {
+  id String @id @default(cuid())
+  businessId String
+  name String
+  productId String
+  durationMinutes Int
+  active Boolean @default(true)
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  @@index([businessId, active])
+}
+
+model LoginRateLimit {
+  id String @id @db.VarChar(64)
+  attempts Int @default(0)
+  windowStart DateTime @default(now())
 }
