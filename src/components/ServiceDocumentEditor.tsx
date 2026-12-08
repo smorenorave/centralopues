@@ -4,7 +4,7 @@ import { fetchJson } from "@/lib/client";
 import type { Requirement } from "./ClinicalDocuments";
 
 type Template = { id:string; name:string; active:boolean; versions:{id:string;number:number}[] };
-const blank = (): Requirement => ({templateId:"",versionId:"",requiresSignature:true,signatureLevel:"SIMPLE",everySession:false,validDays:null});
+const blank = (): Requirement => ({templateId:"",versionId:"",requiresSignature:true,signatureLevel:"SIMPLE",everySession:true,validDays:null});
 
 export function RequirementsEditor({value,onChange}:{value:Requirement[];onChange:(value:Requirement[])=>void}) {
   const [templates,setTemplates]=useState<Template[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState("");
@@ -35,8 +35,8 @@ export function RequirementsEditor({value,onChange}:{value:Requirement[];onChang
   }
   return <section className="span-2">
     <h3>Documentos y consentimientos del servicio</h3>
-    <p>Selecciona los documentos que debe revisar el cliente antes de realizar este servicio.</p>
-    <label><input type="checkbox" disabled={uploading} checked={value.length>0} onChange={e=>onChange(e.target.checked?[blank()]:[])}/> Este servicio requiere consentimiento informado</label>
+    <p>Marca la casilla para subir el PDF del servicio. Al iniciar, el cliente revisa y firma una copia; la plantilla original se conserva.</p>
+    <label><input type="checkbox" disabled={uploading} checked={value.length>0} onChange={e=>onChange(e.target.checked?[blank()]:[])}/> Este servicio utiliza documentación</label>
     {loading&&<p role="status">Cargando documentos del banco…</p>}
     {error&&<div className="alert danger" role="alert">{error} <button type="button" className="button secondary" onClick={()=>void load().catch(()=>{})}>Reintentar</button></div>}
     {value.map((r,i)=><div className="agenda-bond form-grid" key={i}>
@@ -53,12 +53,12 @@ export function RequirementsEditor({value,onChange}:{value:Requirement[];onChang
       <button type="button" className="button secondary" onClick={()=>onChange(value.filter((_,j)=>j!==i))}>Quitar documento</button>
     </div>)}
     {value.length>0&&<button type="button" className="button secondary" disabled={uploading||value.some(r=>!r.templateId)} onClick={()=>onChange([...value,blank()])}>Añadir otro documento</button>}
-    <details className="ui-secondary-details"><summary>Subir un nuevo PDF y asociarlo a este servicio</summary><div className="form-grid">
+    {value.length>0&&<details open className="ui-secondary-details"><summary>Subir un nuevo PDF y asociarlo a este servicio</summary><div className="form-grid">
       <label className="field"><span>Nombre del nuevo documento</span><input maxLength={150} value={name} onChange={e=>setName(e.target.value)}/></label>
       <label className="field"><span>Categoría del nuevo documento</span><select value={category} onChange={e=>setCategory(e.target.value)}><option value="TREATMENT">Consentimiento de tratamiento</option><option value="PHOTO">Autorización de fotografías</option><option value="ASSESSMENT">Valoración inicial</option><option value="PRIVACY">Protección de datos</option></select></label>
       <label className="field span-2"><span>PDF (máximo 10 MB)</span><input type="file" accept="application/pdf" onChange={e=>setFile(e.target.files?.[0]??null)}/></label>
       <button type="button" className="button secondary" disabled={uploading||name.trim().length<2||!file} onClick={()=>void upload()}>{uploading?"Subiendo…":"Subir y seleccionar PDF"}</button>
-    </div></details>
+    </div></details>}
     <button type="button" className="button secondary" disabled={loading||uploading} onClick={()=>void load().catch(()=>{})}>Actualizar lista de documentos</button>
     {notice&&<p role="status">{notice}</p>}
     <p className="muted">Guarda el servicio para aplicar los documentos seleccionados. El Banco de Documentos conserva las plantillas y sus versiones.</p>
