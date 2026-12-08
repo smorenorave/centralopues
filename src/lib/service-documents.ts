@@ -14,6 +14,6 @@ export async function saveServiceDocuments(tx:Prisma.TransactionClient,session:S
   if(!latest||latest.id!==r.versionId)throw new AppError('La plantilla cambió. Recarga y selecciona su versión vigente.',409);
  }
  await tx.serviceDocumentRequirement.deleteMany({where:{businessId,productId}});
- await tx.serviceDocumentRequirement.createMany({data:requirements.map(r=>({...r,businessId,productId}))});
+ await tx.serviceDocumentRequirement.createMany({data:requirements.map(r=>({...r,everySession:false,businessId,productId}))});
  await clinicalAudit(tx,session,'SERVICE_REQUIREMENTS_CHANGED',productId);
 }

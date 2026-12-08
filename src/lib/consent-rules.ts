@@ -3,7 +3,8 @@ export type ConsentEvidence = { versionId: string; productId: string; appointmen
 export function consentValidity(policy: ConsentPolicy, evidence: ConsentEvidence, context: { productId: string; itemId: string; clinicalRevision: number; now: Date }): string {
   if (evidence.revokedAt) return "REVOKED";
   if (evidence.versionId !== policy.versionId || evidence.clinicalRevision !== context.clinicalRevision) return "RENEWAL";
-  if (evidence.productId !== context.productId || (policy.everySession && evidence.appointmentItemId !== context.itemId)) return "PENDING";
+  // A valid consent belongs to the customer and service, including legacy per-session policies.
+  if (evidence.productId !== context.productId) return "PENDING";
   if (evidence.signatureLevel !== policy.signatureLevel) return "RENEWAL";
   const policyExpiry = policy.validDays == null ? Infinity : evidence.signedAt.getTime() + policy.validDays * 86400000;
   if (Math.min(policyExpiry, evidence.expiresAt?.getTime() ?? Infinity) <= context.now.getTime()) return "EXPIRED";

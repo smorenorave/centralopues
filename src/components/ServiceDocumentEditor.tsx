@@ -4,7 +4,7 @@ import { fetchJson } from "@/lib/client";
 import type { Requirement } from "./ClinicalDocuments";
 
 type Template = { id:string; name:string; active:boolean; versions:{id:string;number:number}[] };
-const blank = (): Requirement => ({templateId:"",versionId:"",requiresSignature:true,signatureLevel:"SIMPLE",everySession:true,validDays:null});
+const blank = (): Requirement => ({templateId:"",versionId:"",requiresSignature:true,signatureLevel:"SIMPLE",everySession:false,validDays:null});
 
 export function RequirementsEditor({value,onChange}:{value:Requirement[];onChange:(value:Requirement[])=>void}) {
   const [templates,setTemplates]=useState<Template[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState("");
@@ -47,7 +47,7 @@ export function RequirementsEditor({value,onChange}:{value:Requirement[];onChang
       </select></label>
       {!loading&&!available.length&&<p className="span-2">Todavía no hay documentos activos. Puedes subir un PDF aquí mismo.</p>}
       {r.versionId&&<a className="span-2" target="_blank" rel="noreferrer" href={`/api/clinical?versionId=${r.versionId}`}>Ver documento seleccionado</a>}
-      <label className="field"><span>Renovación</span><select value={r.everySession?"SESSION":"VALID"} onChange={e=>change(i,{everySession:e.target.value==="SESSION"})}><option value="VALID">Reutilizar mientras siga vigente</option><option value="SESSION">Firmar en cada sesión</option></select></label>
+      <p className="span-2">El cliente firma una sola vez para este servicio. La firma se reutiliza en sus siguientes citas y sesiones del bono mientras siga vigente.</p>
       <label className="field"><span>Vigencia en días (opcional)</span><input type="number" min={1} max={3650} value={r.validDays??""} onChange={e=>change(i,{validDays:e.target.value?Number(e.target.value):null})}/></label>
       <label className="field"><span>Firma requerida</span><select value={r.requiresSignature?r.signatureLevel:"ACKNOWLEDGEMENT"} onChange={e=>change(i,{requiresSignature:e.target.value!=="ACKNOWLEDGEMENT",signatureLevel:e.target.value==="ACKNOWLEDGEMENT"?"SIMPLE":e.target.value})}><option value="SIMPLE">Firma simple presencial</option><option value="ACKNOWLEDGEMENT">Solo confirmación de lectura</option><option value="ADVANCED">Avanzada (requiere proveedor)</option><option value="QUALIFIED">Cualificada (requiere proveedor)</option></select></label>
       <button type="button" className="button secondary" onClick={()=>onChange(value.filter((_,j)=>j!==i))}>Quitar documento</button>

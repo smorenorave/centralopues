@@ -13,7 +13,7 @@ No se han sustituido el motor comercial, los bonos, el calendario, las ventas ni
 | Entidad | Finalidad |
 |---|---|
 | DocumentTemplate / DocumentVersion | Banco de plantillas y PDF versionados; los originales históricos permanecen disponibles |
-| ServiceDocumentRequirement | Documento obligatorio de un servicio, versión vigente, nivel de firma, vigencia y renovación por sesión |
+| ServiceDocumentRequirement | Documento obligatorio de un servicio, versión vigente, nivel de firma y vigencia; firma reutilizable entre sesiones |
 | ClinicalAccess | Permisos explícitos por usuario: consultar, registrar, recoger firmas y descargar |
 | ClinicalProfile | Antecedentes cifrados y revisión; las versiones anteriores se conservan cifradas en auditoría |
 | ConsentSignature | PDF completo firmado, identidad, profesional, cita, sesión, servicio, bono, versión, fechas y evidencias |
@@ -27,7 +27,7 @@ Migraciones aditivas: `20261023010000_clinical_consent`, `20261023020000_clinica
 
 1. Administración abre **Documentos** y concede acceso clínico únicamente al personal autorizado. Ser administrador no permite leer historias por sí solo.
 2. Publica un PDF y selecciona una categoría: tratamiento, fotografías, valoración o privacidad. El PDF se normaliza, se retiran anotaciones y se conserva la versión que posteriormente se muestra al cliente. Revisar visualmente los formularios PDF antes de utilizarlos; la normalización está destinada a documentos estáticos.
-3. En la creación/edición del servicio activa **Este servicio utiliza documentación**. La casilla muestra la carga de PDF para ese servicio; también puedes seleccionar documentos del banco. Los requisitos nuevos usan firma simple presencial en cada sesión por defecto. Los requisitos existentes conservan su política. Servicio y requisitos se guardan en una misma transacción. También pueden administrarse desde el banco.
+3. En la creación/edición del servicio activa **Este servicio utiliza documentación**. La casilla muestra la carga de PDF para ese servicio; también puedes seleccionar documentos del banco. Los requisitos nuevos usan firma simple presencial una sola vez por cliente y servicio. Las siguientes citas y sesiones del bono reutilizan la firma vigente, también cuando el requisito se configuró anteriormente por sesión. Servicio y requisitos se guardan en una misma transacción. También pueden administrarse desde el banco.
 4. La cita calcula requisitos para cada servicio, incluidos los procedentes de bonos. Verde significa completo; amarillo, confirmación de lectura pendiente; rojo, firma obligatoria pendiente o inválida. Los colores tienen etiquetas de texto.
 5. Al pulsar **Iniciar servicio** o **Iniciar atención**, se vuelven a consultar los requisitos y se abre el primer documento pendiente. Se presenta el PDF completo, nombre del cliente, confirmación de lectura y declaración de verificación presencial de identidad por el profesional. El cliente dibuja su firma con dedo, lápiz o ratón. **Guardar firma y continuar** conserva la copia firmada y presenta el siguiente documento pendiente; cuando se completan los requisitos se solicita el inicio al servidor. Cancelar interrumpe el inicio y conserva las copias ya firmadas. También se puede revisar y firmar anticipadamente con **Revisar y firmar consentimiento**.
 6. El servidor vuelve a comprobar versión, permisos, vigencia y revisión clínica, y conserva el PDF original completo más una página de evidencias y un adjunto JSON. Un reintento válido no genera una segunda firma.
@@ -41,12 +41,12 @@ Si una cita ya tiene firmas, su reprogramación se rechaza: se conserva la cita 
 
 - Sin requisitos configurados: no se exige documento ni firma.
 - Una firma solo se reutiliza para el mismo cliente, negocio, servicio, versión y revisión clínica, con el nivel exigido y dentro de su vigencia.
-- La política por sesión exige coincidencia exacta con `AppointmentItem`.
+- La firma no se renueva por cambiar de cita o sesión. La asociación a `AppointmentItem` identifica la sesión original; `ConsentUse` registra las posteriores. El campo heredado `everySession` no fuerza nuevas firmas y se guarda como `false` al editar requisitos.
 - Se respeta tanto el vencimiento guardado al firmar como el plazo actual; ampliar el plazo no revive firmas vencidas.
 - Publicar una nueva versión actualiza los requisitos asociados y exige renovación. No modifica los PDF anteriores.
 - Cambiar antecedentes exige renovación; guardar exactamente el mismo contenido no incrementa la revisión. Esta política es deliberadamente conservadora: actualmente cualquier cambio del bloque clínico cuenta como relevante.
 - Las firmas revocadas permanecen visibles con su estado; no habilitan tratamientos nuevos.
-- El bono muestra requisitos por servicio. Una política por sesión se presenta como pendiente de comprobación en cada sesión, sin declarar documentadas las sesiones futuras.
+- El bono muestra requisitos por servicio y reutiliza la primera firma vigente; la vigencia se vuelve a comprobar al iniciar cada sesión.
 - `ConsentUse` documenta la reutilización en cada nuevo procedimiento y permite seguir el bono a través de su línea y sesión.
 
 ## Firma y seguridad
@@ -105,6 +105,6 @@ La integración HTTP también comprueba el guardado desde la API de servicios, l
 
 `node scripts/run-tsx.cjs --env-file=.env tests/integration/clinical.integration.ts`: crea negocios de prueba en `127.0.0.1:3308/centralopues_local`, levanta un servidor en puerto libre con salida `.next-clinical-test`, utiliza una clave efímera y elimina sus propios datos al terminar. Comprueba permisos explícitos, aislamiento, bonos mixtos, bloqueo de inicio, pausa/reanudación, PDF multipágina, idempotencia, reutilización, revocación, versión nueva, revisión clínica, autorización de fotos y auditoría.
 
-Los tests unitarios verifican adicionalmente vencimiento exacto, reducción y ampliación de vigencia, renovación por sesión y nivel de firma. Los proveedores de firma avanzada/cualificada, copias externas, restauración y conformidad autonómica requieren pruebas de aceptación específicas al desplegar.
+Los tests unitarios verifican adicionalmente vencimiento exacto, reducción y ampliación de vigencia, reutilización entre sesiones (incluida configuración antigua) y nivel de firma. Los proveedores de firma avanzada/cualificada, copias externas, restauración y conformidad autonómica requieren pruebas de aceptación específicas al desplegar.
 
 Resultado de validación local: 77/77 pruebas de la suite aprobadas; integración HTTP aprobada, incluyendo fotos autorizadas y revocadas, modalidad mixta, retención legal, purga de un expediente sintético vencido y servicios individuales sin consentimiento. TypeScript y lint de los archivos nuevos pasan. La compilación de producción en `.next-clinical-build` termina correctamente; conserva un aviso preexistente de dependencias de `useEffect` en `ProductVariantsManager.tsx`. No se realizó una prueba visual manual en dispositivos físicos ni un despliegue en producción.

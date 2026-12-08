@@ -12,7 +12,7 @@ export async function bondDocuments(tx:Prisma.TransactionClient,businessId:strin
    const policy={...r,signatureLevel:r.requiresSignature?r.signatureLevel:'ACKNOWLEDGEMENT'};
    const context={productId:l.productId,itemId:'FUTURE_SESSION',clinicalRevision:profile?.revision??0,now:new Date()};
    const valid=candidates.find(s=>consentValidity(policy,s,context)==='SIGNED');
-   return {name:r.template.name,status:!r.template.active?'INACTIVE':r.everySession?'PER_SESSION':valid?'SIGNED':candidates[0]?consentValidity(policy,candidates[0],context):'PENDING'};
+   return {name:r.template.name,status:!r.template.active?'INACTIVE':valid?'SIGNED':candidates[0]?consentValidity(policy,candidates[0],context):'PENDING'};
   })}));
   return {id:b.id,name:b.name,complete:lines.every(l=>l.documents.every(d=>d.status==='SIGNED')),lines};
  });
