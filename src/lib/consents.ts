@@ -2,7 +2,7 @@ import type { Prisma } from "@/generated/prisma-client";
 import type { Session } from "./session-token";
 import { db } from "./db";
 import { AppError } from "./errors";
-import { consentAlert, consentValidity } from "./consent-rules";
+import { consentAlert, consentMatchesScope, consentValidity } from "./consent-rules";
 import { clinicalAudit, clinicalPermission, seal, verifyStoredSignature } from "./clinical-security";
 
 export async function appointmentDocuments(tx: Prisma.TransactionClient, businessId: string, appointmentId: string) {
@@ -10,13 +10,13 @@ export async function appointmentDocuments(tx: Prisma.TransactionClient, busines
   if (!appointment) throw new AppError("Cita no encontrada.", 404);
   const profile = await tx.clinicalProfile.findUnique({ where: { customerId_businessId: { customerId: appointment.customerId, businessId } } });
   const requirements = await tx.serviceDocumentRequirement.findMany({ where: { businessId, productId: { in: appointment.items.map(i => i.productId) } }, include: { template: true, version: { select: { number: true, sha256: true } } } });
-  const signatures = await tx.consentSignature.findMany({ where: { businessId, customerId: appointment.customerId, productId: { in: appointment.items.map(i => i.productId) } }, select: { id: true, versionId: true, productId: true, appointmentItemId: true, clinicalRevision: true, signedAt: true, expiresAt: true, revokedAt: true, signatureLevel: true, version: { select: { templateId: true } } }, orderBy: { signedAt: "desc" } });
+  const signatures = await tx.consentSignature.findMany({ where: { businessId, customerId: appointment.customerId, productId: { in: appointment.items.map(i => i.productId) } }, select: { id: true, versionId: true, productId: true, appointmentItemId: true, bondLineId: true, clinicalRevision: true, signedAt: true, expiresAt: true, revokedAt: true, signatureLevel: true, version: { select: { templateId: true } } }, orderBy: { signedAt: "desc" } });
   const procedures = await tx.procedureRecord.findMany({ where: { businessId, appointmentId }, select: { id: true, appointmentItemId: true, completedAt: true } });
   const items = appointment.items.map(item => {
     const documents = requirements.filter(r => r.productId === item.productId).map(r => {
-      const context = { productId: item.productId, itemId: item.id, clinicalRevision: profile?.revision ?? 0, now: new Date() };
+      const context = { productId: item.productId, itemId: item.id, bondLineId: item.bondLineId, clinicalRevision: profile?.revision ?? 0, now: new Date() };
       const policy = { ...r, signatureLevel: r.requiresSignature ? r.signatureLevel : "ACKNOWLEDGEMENT" };
-      const candidates = signatures.filter(s => s.version.templateId === r.templateId && s.productId === item.productId);
+      const candidates = signatures.filter(s => s.version.templateId === r.templateId && consentMatchesScope(s, context));
       const valid = candidates.find(s => consentValidity(policy, s, context) === "SIGNED");
       return { requirementId: r.id, versionId: r.versionId, number: r.version.number, sha256: r.version.sha256, name: r.template.name, category: r.template.category, requiresSignature: r.requiresSignature, signatureLevel: policy.signatureLevel, active: r.template.active, status: !r.template.active ? "INACTIVE" : valid ? "SIGNED" : candidates.length ? consentValidity(policy, candidates[0], context) : "PENDING", signatureId: valid?.id ?? null };
     });

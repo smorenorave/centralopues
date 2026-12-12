@@ -42,9 +42,9 @@ async function main(){
   const saleItem=await db.saleItem.create({data:{businessId,saleId:sale.id,productName:'Bono mixto',sku:'BONO',quantity:1,unitPrice:100,unitCost:0,lineTotal:100}});
   const bond=await db.customerBond.create({data:{businessId,customerId:customer.id,saleItemId:saleItem.id,name:'Bono mixto'}});
   const bondLines=await Promise.all(products.map(p=>db.customerBondLine.create({data:{businessId,bondId:bond.id,productId:p.id,name:p.name,sessions:3}})));
-  const createAppointment=async(day:number)=>{
+  const createAppointment=async(day:number,lines:typeof bondLines|null=bondLines)=>{
    const a=await db.appointment.create({data:{businessId,customerId:customer.id,startsAt:new Date(`2026-11-${day}T10:00:00Z`),endsAt:new Date(`2026-11-${day}T11:30:00Z`),space:1,total:0,requestKey:randomUUID()}});
-   const items=await Promise.all(products.map((p,i)=>db.appointmentItem.create({data:{businessId,appointmentId:a.id,productId:p.id,bondLineId:bondLines[i].id,name:p.name,durationMinutes:30,price:0,originalPrice:0}})));
+   const items=await Promise.all(products.map((p,i)=>db.appointmentItem.create({data:{businessId,appointmentId:a.id,productId:p.id,bondLineId:lines?.[i].id??null,name:p.name,durationMinutes:30,price:0,originalPrice:0}})));
    return {...a,items};
   };
   const upload=async(name:string,category='TREATMENT',templateId='')=>{const pdf=await PDFDocument.create();pdf.addPage().drawText(name);pdf.addPage().drawText('Segunda pagina: riesgos y alternativas.');const form=new FormData();form.set('name',name);form.set('category',category);form.set('templateId',templateId);form.set('file',new Blob([new Uint8Array(await pdf.save())],{type:'application/pdf'}),'documento.pdf');return ok(await req('clinical','POST',form));};
@@ -73,7 +73,7 @@ async function main(){
   assert.equal((await post({action:'START',appointmentId:a.id,itemId:a.items[1].id})).status,409,'Unrestricted service cannot bypass another service pending consent');
   await unchangedStart();
   const png=await sharp({create:{width:600,height:200,channels:4,background:{r:255,g:255,b:255,alpha:0}}}).composite([{input:Buffer.from('<svg width="600" height="200"><path d="M20 150 L90 30 L140 170 L190 60 L220 130 L400 80" stroke="black" fill="none" stroke-width="3"/></svg>')}]).png().toBuffer();
-  const sign=async(appointmentId:string,itemIndex:number,documentIndex=0)=>{const st=await ok(await req('clinical?appointmentId='+appointmentId)),it=st.items[itemIndex],doc=it.documents[documentIndex];return ok(await post({action:'SIGN',appointmentId,itemId:it.id,requirementId:doc.requirementId,versionId:doc.versionId,clinicalRevision:st.clinicalRevision,signerName:customer.name,identityChecked:true,understood:true,signaturePng:'data:image/png;base64,'+png.toString('base64'),challenge:st.challenge,challengeMac:st.challengeMac}));};
+  const sign=async(appointmentId:string,itemIndex:number,documentIndex=0)=>{const st=await ok(await req('clinical?appointmentId='+appointmentId)),it=st.items[itemIndex],doc=it.documents[documentIndex];return ok(await post({action:'SIGN',appointmentId,itemId:it.id,requirementId:doc.requirementId,versionId:doc.versionId,clinicalRevision:st.clinicalRevision,signerName:customer.name,identityChecked:true,understood:true,...(doc.requiresSignature?{signaturePng:'data:image/png;base64,'+png.toString('base64')}:{}),challenge:st.challenge,challengeMac:st.challengeMac}));};
   let signature=await sign(a.id,0);await sign(a.id,0);
   assert.equal(await db.consentSignature.count({where:{businessId}}),1,'Repeated signature submission is idempotent');
   assert.equal((await req('appointments/'+a.id,'PATCH',{status:'IN_PROGRESS',version:1})).status,409,'One of two required signatures is insufficient');
@@ -103,6 +103,33 @@ async function main(){
   const current=await db.appointment.findUniqueOrThrow({where:{id:a.id}});await ok(await req('appointments/'+a.id,'PATCH',{status:'COMPLETED',version:current.version}));
   const a2=await createAppointment(11);state=await ok(await req('clinical?appointmentId='+a2.id));assert.ok(state.complete,'Second session reuses valid consents');
   const history=await ok(await req('clinical?customerId='+customer.id));assert.equal(history.procedures.length,3);assert.equal(history.bonds[0].complete,true);
+  const secondSaleItem=await db.saleItem.create({data:{businessId,saleId:sale.id,productName:'Nueva compra de bono mixto',sku:'BONO',quantity:1,unitPrice:100,unitCost:0,lineTotal:100}});
+  const secondBond=await db.customerBond.create({data:{businessId,customerId:customer.id,saleItemId:secondSaleItem.id,name:'Nueva compra de bono mixto'}});
+  const secondBondLines=await Promise.all(products.map(p=>db.customerBondLine.create({data:{businessId,bondId:secondBond.id,productId:p.id,name:p.name,sessions:3}})));
+  const newBondAppointment=await createAppointment(12,secondBondLines);
+  const newBondState=await ok(await req('clinical?appointmentId='+newBondAppointment.id));
+  assert.deepEqual(newBondState.items.flatMap((i:{documents:{status:string}[]})=>i.documents.map(d=>d.status)),['PENDING','PENDING'],'A new purchase of the same services requires new signatures');
+  assert.equal((await req('appointments/'+newBondAppointment.id,'PATCH',{status:'IN_PROGRESS',version:1})).status,409,'A signed earlier bond cannot start a new purchase');
+  const scopedHistory=await ok(await req('clinical?customerId='+customer.id));
+  assert.equal(scopedHistory.bonds.find((b:{id:string})=>b.id===bond.id).complete,true);
+  assert.equal(scopedHistory.bonds.find((b:{id:string})=>b.id===secondBond.id).complete,false,'The history evaluates each purchased bond independently');
+  const newBondSignature=await sign(newBondAppointment.id,0);
+  assert.notEqual(newBondSignature.id,signature.id);
+  assert.equal((await db.consentSignature.findUniqueOrThrow({where:{id:newBondSignature.id}})).bondLineId,secondBondLines[0].id);
+  assert.equal((await sign(newBondAppointment.id,0)).id,newBondSignature.id,'Retrying a signature stays idempotent within the new bond');
+  const secondBondSession=await createAppointment(13,secondBondLines);
+  const secondBondState=await ok(await req('clinical?appointmentId='+secondBondSession.id));
+  assert.equal(secondBondState.items[0].documents[0].signatureId,newBondSignature.id,'The next session reuses its own purchased bond signature');
+  assert.equal(secondBondState.items[2].documents[0].status,'PENDING','Signing one service never covers another service in the same bond');
+  const independent=await createAppointment(14,null),nextIndependent=await createAppointment(16,null);
+  assert.equal((await ok(await req('clinical?appointmentId='+independent.id))).items[0].documents[0].status,'PENDING','An independent service cannot reuse any bond signature');
+  assert.equal((await req('appointments/'+independent.id,'PATCH',{status:'IN_PROGRESS',version:1})).status,409);
+  const independentSignature=await sign(independent.id,0);
+  assert.equal((await sign(independent.id,0)).id,independentSignature.id,'Retrying the same independent appointment item is idempotent');
+  const independentEvidence=await db.consentSignature.findUniqueOrThrow({where:{id:independentSignature.id}});
+  assert.equal(independentEvidence.bondLineId,null);assert.equal(independentEvidence.appointmentItemId,independent.items[0].id);
+  assert.equal((await ok(await req('clinical?appointmentId='+nextIndependent.id))).items[0].documents[0].status,'PENDING','A different independent appointment item requires another signature');
+  assert.equal((await ok(await req('clinical?appointmentId='+a2.id))).items[0].documents[0].signatureId,signature.id,'Newer signatures from unrelated scopes do not replace the original bond evidence');
   const photo=new FormData();photo.set('file',new Blob([new Uint8Array(png)],{type:'image/png'}),'photo.png');photo.set('procedureId',history.procedures[0].id);
   assert.equal((await req('clinical/photos','POST',photo)).status,409,'Treatment consent is not photo authorization');
   await ok(await post({action:'REVOKE',signatureId:signature.id,reason:'Cliente retira autorización'}));state=await ok(await req('clinical?appointmentId='+a2.id));assert.equal(state.items[0].documents[0].status,'REVOKED');
@@ -123,6 +150,18 @@ async function main(){
   const photos=await ok(await req('clinical/photos?customerId='+customer.id));assert.equal(photos.length,1);
   assert.equal((await req('clinical/photos?id='+photos[0].id,'GET',undefined,foreignCookie)).status,404);
   await ok(await post({action:'REVOKE',signatureId:photoSignature.id,reason:'Retirada de autorización de imagen'}));assert.equal((await req('clinical/photos','POST',photo)).status,409);
+  const latestBank=await ok(await req('clinical?view=bank'));
+  const latestFacial=latestBank.services.find((s:{id:string})=>s.id===products[0].id).documentRequirements[0];
+  await ok(await post({action:'REQUIREMENTS',productId:products[0].id,requirements:[{...latestFacial,requiresSignature:false,signatureLevel:'ACKNOWLEDGEMENT'}]}));
+  const acknowledgement=await sign(a2.id,0);
+  assert.equal((await db.consentSignature.findUniqueOrThrow({where:{id:acknowledgement.id}})).signatureLevel,'ACKNOWLEDGEMENT');
+  const thirdBondSession=await createAppointment(17);
+  assert.equal((await ok(await req('clinical?appointmentId='+thirdBondSession.id))).items[0].documents[0].signatureId,acknowledgement.id,'Reading confirmation is reusable within its own bond');
+  assert.notEqual((await ok(await req('clinical?appointmentId='+newBondAppointment.id))).items[0].documents[0].status,'SIGNED','A different purchased bond still needs reading confirmation');
+  const independentAcknowledgement=await sign(independent.id,0);
+  assert.notEqual(independentAcknowledgement.id,acknowledgement.id);
+  assert.equal((await sign(independent.id,0)).id,independentAcknowledgement.id,'Reading confirmation is idempotent for the same independent item');
+  assert.notEqual((await ok(await req('clinical?appointmentId='+nextIndependent.id))).items[0].documents[0].status,'SIGNED','A new independent item needs its own reading confirmation');
   const retention=(body:unknown)=>req('clinical/retention','POST',body);
   assert.equal((await retention({action:'PURGE',customerId:customer.id,confirmation:'ELIMINAR DOCUMENTACIÓN CLÍNICA'})).status,409);
   const policy={action:'POLICY',region:'Comunidad de prueba',centerType:'HEALTHCARE',retentionDays:100,legalBasis:'Política exclusivamente sintética para la prueba de integración.',legallyReviewed:true};
@@ -143,7 +182,7 @@ async function main(){
   await db.appointmentItem.create({data:{businessId,appointmentId:single.id,productId:products[1].id,name:'Masaje individual',durationMinutes:30,price:20,originalPrice:20}});
   await ok(await req('appointments/'+single.id,'PATCH',{status:'IN_PROGRESS',version:1},staffCookie));
   assert.equal(await db.procedureRecord.count({where:{businessId,appointmentId:single.id}}),1,'A service without consent keeps the existing staff start workflow');
-  console.log('PASS: API clinical integration — mixed bonds, start/pause guard, PDF, replay, reuse, revocation, version renewal, health changes, authorized photos, RBAC, tenant isolation, audit, retention and legal holds.');
+  console.log('PASS: API clinical integration — mixed bonds, per-purchase and independent-item consent scope, reading confirmations, start/pause guard, PDF, replay, reuse, revocation, version renewal, health changes, authorized photos, RBAC, tenant isolation, audit, retention and legal holds.');
  }catch(e){console.error(logs);throw e;}finally{
   if(process.platform==='win32'&&server.pid){try{execFileSync('taskkill',['/PID',String(server.pid),'/T','/F'],{stdio:'ignore',windowsHide:true});}catch{server.kill();}}else server.kill();
   // Only generated test tenant IDs are removed; never use the application's purge workflow.

@@ -24,7 +24,7 @@ async function handlePOST(request: NextRequest) {
    const profile = await tx.clinicalProfile.findUnique({ where: { customerId_businessId: { customerId:p.customerId, businessId } } });
    const requirements = await tx.serviceDocumentRequirement.findMany({ where: { businessId, productId:p.productId, requiresSignature:true, template:{category:'PHOTO',active:true} } });
    const signatures = await tx.consentSignature.findMany({ where: { businessId, customerId:p.customerId, productId:p.productId, versionId:{in:requirements.map(r=>r.versionId)} } });
-   const authorization = signatures.find(s=>requirements.some(r=>consentValidity(r,s,{productId:p.productId,itemId:p.appointmentItemId,clinicalRevision:profile?.revision??0,now:new Date()})==='SIGNED'));
+   const authorization = signatures.find(s=>requirements.some(r=>consentValidity(r,s,{productId:p.productId,itemId:p.appointmentItemId,bondLineId:p.bondLineId,clinicalRevision:profile?.revision??0,now:new Date()})==='SIGNED'));
    if (!authorization) throw new AppError('Se requiere autorización específica y vigente para fotografías de seguimiento.',409);
    if (!verifyStoredSignature(authorization)) throw new AppError('No se puede verificar la integridad de la autorización de imagen.',409);
    const photo = await tx.clinicalPhoto.create({data:{businessId,customerId:p.customerId,procedureId:p.id,signatureId:authorization.id,encryptedImage:seal(image,businessId),sha256:digest(image)}});
