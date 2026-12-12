@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Prisma } from '../src/generated/prisma-client';
 import type { ConsentEvidence } from '../src/lib/consent-rules';
-import { appointmentDocuments } from '../src/lib/consents';
+import { appointmentDocuments, finishProcedure } from '../src/lib/consents';
 import { bondDocuments } from '../src/lib/bond-documents';
 
 const signature = (id:string,bondLineId:string|null,overrides:Partial<ConsentEvidence>={}) => ({
@@ -86,4 +86,25 @@ test('los lectores aplican el alcance también a confirmaciones de lectura',asyn
   assert.deepEqual(appointment.items.map(i=>i.documents[0].status),['SIGNED','PENDING']);
   assert.equal(appointment.items[0].documents[0].signatureLevel,'ACKNOWLEDGEMENT');
   assert.deepEqual((await bondDocuments(tx,'business','customer')).map(b=>b.complete),[true,false]);
+});
+
+test('una cita eliminada no permite finalizar procedimientos históricos abiertos',async()=>{
+  let updated=false;
+  const tx={
+    clinicalAccess:{findUnique:async()=>({canWrite:true})},
+    procedureRecord:{
+      findFirst:async(query:{where:{businessId:string;appointment:{status:{in:string[]}}}})=>{
+        assert.equal(query.where.businessId,'business');
+        const allowed=query.where.appointment.status.in;
+        assert.ok(allowed.includes('IN_PROGRESS'));
+        assert.ok(allowed.includes('PAUSED'));
+        assert.ok(!allowed.includes('ARCHIVED'));
+        assert.ok(!allowed.includes('COMPLETED'));
+        return null;
+      },
+      update:async()=>{updated=true;},
+    },
+  } as unknown as Prisma.TransactionClient;
+  await assert.rejects(finishProcedure(tx,{businessId:'business',userId:'admin',role:'ADMIN',name:'Admin'},'removed-appointment','item',''),/Procedimiento no disponible/);
+  assert.equal(updated,false);
 });

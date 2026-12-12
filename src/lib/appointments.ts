@@ -6,6 +6,7 @@ import { requireAppointmentsEnabled } from "./appointment-access";
 import { db } from "./db";
 import { appointmentDocuments, startProcedure } from "./consents";
 import { attentionStartItems } from "./attention-start";
+import { appointmentArchiveChange } from "./appointment-archive";
 import { AppError } from "./errors";
 import { withTransactionRetry } from "./concurrency";
 import { writeAudit } from "./audit";
@@ -140,16 +141,16 @@ export async function transitionAppointment(session: Session, id: string, status
 }
 
 export async function archiveAppointment(session: Session, id: string, version: number, restore = false) {
+  if (session.role !== 'ADMIN') throw new AppError('Solo un administrador puede eliminar o recuperar citas de la agenda.', 403);
   return scheduleTransaction(async tx => {
     await lockSchedule(tx, session.businessId);
     await requireAppointmentsEnabled(session.businessId, tx);
-    const a = await tx.appointment.findFirst({where:{id,businessId:session.businessId}});
+    const a = await tx.appointment.findFirst({where:{id,businessId:session.businessId},include:{events:{where:{action:'HIDDEN_FROM_AGENDA'},select:{id:true}}}});
     if(!a) throw new AppError('Cita no encontrada.',404);
-    if(a.version!==version) throw new AppError('La cita cambió. Actualiza la agenda.',409);
-    if(restore ? a.status!=='ARCHIVED' : !['SCHEDULED','CANCELLED','NO_SHOW'].includes(a.status)) throw new AppError('Solo puedes archivar citas programadas, canceladas o sin asistencia.',422);
+    const {action,...change}=appointmentArchiveChange(session.role,{...a,hidden:a.events.length>0},version,restore);
     // Restoration recovers the history without silently reserving a released space/session.
-    await tx.appointment.update({where:{id},data:{status:restore?'CANCELLED':'ARCHIVED',version:{increment:1}}});
-    await event(tx,session,id,restore?'RESTORED':'ARCHIVED');
+    await tx.appointment.update({where:{id},data:{...change,version:{increment:1}}});
+    await event(tx,session,id,action);
     return serializeAppointment(await tx.appointment.findUniqueOrThrow({where:{id},include:appointmentInclude}));
   });
 }

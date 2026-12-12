@@ -13,6 +13,7 @@ import { saveAppointment, transitionAppointment, archiveAppointment } from "@/li
 async function handlePATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const session = await requireSession(), { id } = await context.params, raw = await request.json();
+    if ((raw.action === "ARCHIVE" || raw.action === "RESTORE") && session.role !== "ADMIN") throw new AppError("Solo un administrador puede eliminar o recuperar citas de la agenda.", 403);
     const { version } = z.object({ version: z.number().int().positive() }).parse(raw);
     return NextResponse.json((raw.action === "ARCHIVE" || raw.action === "RESTORE") ? await archiveAppointment(session,id,version,raw.action === "RESTORE") : raw.action === "EDIT" ? await saveAppointment(session, raw, id, version) : await transitionAppointment(session, id, z.string().parse(raw.status), version, undefined, raw.settlement===undefined?undefined:settlementSchema.parse(raw.settlement)));
   } catch (e) { return apiError(e); }

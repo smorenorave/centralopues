@@ -23,7 +23,7 @@ export function withAuthorization<Args extends unknown[]>(path:string,method:str
       if(!permissions) throw new AppError("Operación no autorizada.",403,"FORBIDDEN");
       if(request instanceof Request && path==="/api/sales/[id]" && method==="PATCH") {
         const body=await request.clone().json();
-        if(body.action==="VOID") {permissions.splice(0,permissions.length,"sales.read","sales.delete");}
+        if(body.action==="VOID") {permissions.splice(0,permissions.length,"ADMIN","sales.read","sales.delete");}
       }
       permissions.forEach(p=>assertPermission(session!,p));
       const response=await requestAccess.run({userId:session.userId,businessId:session.businessId,sessionId:session.sessionId!,permissions,write:!["GET","HEAD","OPTIONS"].includes(method)},()=>handler(...args));

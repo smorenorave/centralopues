@@ -53,7 +53,7 @@ export async function startProcedure(tx: Prisma.TransactionClient, session: Sess
 }
 export async function finishProcedure(tx: Prisma.TransactionClient, session: Session, appointmentId: string, itemId: string, notes: string) {
   await clinicalPermission(session, "canWrite", tx);
-  const p = await tx.procedureRecord.findFirst({ where: { businessId: session.businessId, appointmentId, appointmentItemId: itemId, completedAt: null } });
+  const p = await tx.procedureRecord.findFirst({ where: { businessId: session.businessId, appointmentId, appointmentItemId: itemId, completedAt: null, appointment: { status: { in: ["IN_PROGRESS", "PAUSED"] } } } });
   if (!p || (p.professionalId !== session.userId && session.role !== "ADMIN")) throw new AppError("Procedimiento no disponible.", 409);
   await tx.procedureRecord.update({ where: { id: p.id }, data: { completedAt: new Date(), encryptedNotes: seal(notes, session.businessId) } });
   await clinicalAudit(tx, session, "PROCEDURE_COMPLETED", p.id);

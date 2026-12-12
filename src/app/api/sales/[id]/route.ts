@@ -7,6 +7,7 @@ import { saleUpdateSchema } from "@/lib/validators";
 import { writeAudit } from "@/lib/audit";
 import { lockBankBusiness } from "@/lib/bank-reconciliation";
 import { withTransactionRetry } from "@/lib/concurrency";
+import { voidSale } from "@/lib/sale-removal";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -37,60 +38,7 @@ async function handlePATCH(request: Request, context: Context) {
       }, { isolationLevel: "ReadCommitted", timeout: 20_000 }), 3);
       return NextResponse.json({ ...updated, subtotal: Number(updated.subtotal), discount: Number(updated.discount), total: Number(updated.total) });
     }
-    if (existing.status !== "COMPLETED") throw new AppError("La venta ya está anulada.", 409, "ALREADY_VOIDED");
-    const updated = await withTransactionRetry(() => db.$transaction(async (tx) => {
-      await lockBankBusiness(tx, session.businessId);
-    const linkedAppointment=await tx.appointment.findFirst({where:{businessId:session.businessId,saleId:id}});
-    if(linkedAppointment && (!["CANCELLED","NO_SHOW","ARCHIVED"].includes(linkedAppointment.status))) throw new AppError("La venta está vinculada a una cita. Conserva cliente y condición de pago; para anularla primero cancela la reserva pendiente. Una atención realizada conserva su venta.",409);
-
-      if (await tx.appointmentItem.count({ where: { businessId: session.businessId, bondLine: { bond: { saleItem: { saleId: id } } }, appointment: { status: { in: ["SCHEDULED", "IN_PROGRESS", "PAUSED", "COMPLETED"] } } } })) throw new AppError("El bono tiene sesiones reservadas o consumidas. No se puede anular la venta.", 409);
-      const claimed = await tx.sale.updateMany({ where: { id, businessId: session.businessId, status: "COMPLETED" }, data: { status: "VOIDED", voidedAt: new Date(), notes: [existing.notes, `Motivo de anulación: ${input.reason}`].filter(Boolean).join("\n") } });
-      if (claimed.count !== 1) throw new AppError("La venta ya fue procesada por otro usuario.", 409, "CONCURRENT_UPDATE");
-      for (const item of existing.items) {
-        if (item.variant && item.variant.trackStock) {
-          const quantity = Number(item.quantity);
-          const restored = await tx.productVariant.updateMany({ where: { id: item.variant.id, businessId: session.businessId }, data: { stock: { increment: quantity } } });
-          if (restored.count !== 1) throw new AppError("No se pudo restaurar la variante de la venta.", 409, "VARIANT_SCOPE_ERROR");
-          const fresh = await tx.productVariant.findUniqueOrThrow({ where: { id: item.variant.id } }); const after = Number(fresh.stock);
-          await tx.inventoryMovement.create({ data: { businessId: session.businessId, productId: item.variant.productId, variantId: item.variant.id, userId: session.userId, saleId: id, type: "VOID", quantity, stockBefore: after - quantity, stockAfter: after, note: `Anulación ${existing.number}` } });
-        } else if (item.product && item.product.type === "PRODUCT" && item.product.trackStock) {
-          const quantity = Number(item.quantity);
-          const restored = await tx.product.updateMany({ where: { id: item.product.id, businessId: session.businessId }, data: { stock: { increment: quantity } } });
-          if (restored.count !== 1) throw new AppError("No se pudo restaurar un producto de la venta.", 409, "PRODUCT_SCOPE_ERROR");
-          const fresh = await tx.product.findFirstOrThrow({ where: { id: item.product.id, businessId: session.businessId } });
-          const after = Number(fresh.stock);
-          await tx.inventoryMovement.create({ data: { businessId: session.businessId, productId: item.product.id, userId: session.userId, saleId: id, type: "VOID", quantity, stockBefore: after - quantity, stockAfter: after, note: `Anulación ${existing.number}` } });
-        }
-        for (const component of item.comboComponents) {
-          if (component.variant && component.variant.trackStock) {
-            const quantity = Number(component.quantity);
-            const restored = await tx.productVariant.updateMany({ where: { id: component.variant.id, businessId: session.businessId }, data: { stock: { increment: quantity } } });
-            if (restored.count !== 1) throw new AppError("No se pudo restaurar una variante del combo.", 409, "VARIANT_SCOPE_ERROR");
-            const fresh = await tx.productVariant.findUniqueOrThrow({ where: { id: component.variant.id } }); const after = Number(fresh.stock);
-            await tx.inventoryMovement.create({ data: { businessId: session.businessId, productId: component.variant.productId, variantId: component.variant.id, userId: session.userId, saleId: id, type: "VOID_COMBO", quantity, stockBefore: after - quantity, stockAfter: after, note: `Anulación ${existing.number}` } });
-            continue;
-          }
-          if (!component.product || component.product.type !== "PRODUCT" || !component.product.trackStock) continue;
-          const quantity = Number(component.quantity);
-          const restored = await tx.product.updateMany({ where: { id: component.product.id, businessId: session.businessId }, data: { stock: { increment: quantity } } });
-          if (restored.count !== 1) throw new AppError("No se pudo restaurar un producto del combo.", 409, "PRODUCT_SCOPE_ERROR");
-          const fresh = await tx.product.findFirstOrThrow({ where: { id: component.product.id, businessId: session.businessId } });
-          const after = Number(fresh.stock);
-          await tx.inventoryMovement.create({ data: { businessId: session.businessId, productId: component.product.id, userId: session.userId, saleId: id, type: "VOID_COMBO", quantity, stockBefore: after - quantity, stockAfter: after, note: `Anulación ${existing.number}` } });
-        }
-        for (const consumption of item.inputConsumptions) {
-          if (!consumption.inputId) continue;
-          const quantity = Number(consumption.quantity);
-          const restored = await tx.product.updateMany({ where: { id: consumption.inputId, businessId: session.businessId, type: "INPUT" }, data: { stock: { increment: quantity } } });
-          if (restored.count !== 1) throw new AppError("No se pudo restaurar un insumo consumido.", 409, "INPUT_SCOPE_ERROR");
-          const fresh = await tx.product.findFirstOrThrow({ where: { id: consumption.inputId, businessId: session.businessId } });
-          const after = Number(fresh.stock);
-          await tx.inventoryMovement.create({ data: { businessId: session.businessId, productId: consumption.inputId, userId: session.userId, saleId: id, type: "VOID_INPUT", quantity, stockBefore: after - quantity, stockAfter: after, unitCost: consumption.unitCost, note: `Anulación ${existing.number}` } });
-        }
-      }
-      await writeAudit(tx, { businessId: session.businessId, userId: session.userId, action: "VOID", entity: "SALE", entityId: id, summary: `Anuló la venta ${existing.number}`, data: { reason: input.reason } });
-      return tx.sale.findUniqueOrThrow({ where: { id } });
-    }, { isolationLevel: "ReadCommitted", timeout: 20_000 }), 3);
+    const updated = await voidSale(session, id, input.reason);
     return NextResponse.json({ ...updated, subtotal: Number(updated.subtotal), discount: Number(updated.discount), total: Number(updated.total) });
   } catch (error) { return apiError(error); }
 }
