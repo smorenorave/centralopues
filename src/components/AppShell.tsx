@@ -13,11 +13,11 @@ import { ProductImage } from "./ProductImage";
 import { BusinessModeGate } from "./BusinessModeGate";
 
 const navigation = [
-  { href: "/usuarios", label: "Usuarios y permisos", short: "Usuarios", icon: ContactRound },
-  { href: "/dashboard", label: "Dashboard", short: "Inicio", icon: LayoutDashboard },
   { href: "/citas", label: "Citas", short: "Citas", icon: CalendarDays },
-  { href: "/caja", label: "Cierre de caja", short: "Caja", icon: WalletCards },
+  { href: "/dashboard", label: "Dashboard", short: "Inicio", icon: LayoutDashboard },
   { href: "/ventas", label: "Ventas", short: "Ventas", icon: ShoppingCart },
+  { href: "/usuarios", label: "Usuarios y permisos", short: "Usuarios", icon: ContactRound },
+  { href: "/caja", label: "Cierre de caja", short: "Caja", icon: WalletCards },
   { href: "/productos", label: "Productos", short: "Productos", icon: Package },
   { href: "/catalogo", label: "Catálogo", short: "Catálogo", icon: BookOpen },
   { href: "/promociones", label: "Promociones", short: "Promos", icon: BadgePercent },

@@ -5,7 +5,7 @@ import type { Prisma } from "@/generated/prisma-client";
 import { requireAppointmentsEnabled } from "./appointment-access";
 import { db } from "./db";
 import { appointmentDocuments, startProcedure } from "./consents";
-import { consentAlert } from "./consent-rules";
+import { attentionStartItems } from "./attention-start";
 import { AppError } from "./errors";
 import { withTransactionRetry } from "./concurrency";
 import { writeAudit } from "./audit";
@@ -115,12 +115,8 @@ export async function transitionAppointment(session: Session, id: string, status
       const occupied = await tx.appointment.count({ where: { businessId: session.businessId, id: { not: id }, status: { in: ["IN_PROGRESS", "PAUSED"] }, OR: [{ professionalId }, { space: a.space }] } });
       if (occupied) throw new AppError("El profesional o el espacio ya tiene una atención en curso o pausada.", 409);
       const documents = await appointmentDocuments(tx, session.businessId, id);
-      if (itemId) await startProcedure(tx, session, id, itemId);
-      else {
-        const eligible = a.status === "PAUSED" ? documents.items.filter(i => i.procedure && !i.procedure.completedAt) : documents.items;
-        if (!eligible.length || eligible.some(i => !i.complete)) throw new AppError(consentAlert, 409, "CONSENT_REQUIRED");
-        for (const item of eligible) await startProcedure(tx, session, id, item.id, false);
-      }
+      const eligible = attentionStartItems(documents.items, a.status, itemId);
+      for (const item of eligible) await startProcedure(tx, session, id, item.id, !!itemId);
     }
     const receipts = [];
     if (status === "COMPLETED") {
